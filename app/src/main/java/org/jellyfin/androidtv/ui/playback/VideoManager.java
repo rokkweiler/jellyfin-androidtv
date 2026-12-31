@@ -35,6 +35,11 @@ import androidx.media3.datasource.HttpDataSource;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.ExoPlaybackException;
+import androidx.media3.exoplayer.Renderer;
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector;
+import androidx.media3.exoplayer.video.MediaCodecVideoRenderer;
+import androidx.media3.exoplayer.video.VideoRendererEventListener;
 import androidx.media3.exoplayer.analytics.AnalyticsListener;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector;
@@ -218,7 +223,38 @@ public class VideoManager {
      */
     private ExoPlayer.Builder configureExoplayerBuilder(Context context, AssHandler assHandler) {
         ExoPlayer.Builder exoPlayerBuilder = new ExoPlayer.Builder(context);
-        DefaultRenderersFactory defaultRendererFactory = new DefaultRenderersFactory(context);
+        DefaultRenderersFactory defaultRendererFactory = new DefaultRenderersFactory(context) {
+            @Override
+            protected void buildVideoRenderers(
+                    Context rendererContext, int extensionRendererMode, MediaCodecSelector mediaCodecSelector,
+                    boolean enableDecoderFallback, Handler eventHandler,
+                    VideoRendererEventListener eventListener, long allowedVideoJoiningTimeMs,
+                    ArrayList<Renderer> out) {
+                super.buildVideoRenderers(rendererContext, extensionRendererMode, mediaCodecSelector,
+                        enableDecoderFallback, eventHandler, eventListener, allowedVideoJoiningTimeMs, out);
+                // Prototype: delay video by 650 ms relative to the normal audio clock.
+                // Retain the platform hardware decoder; leave audio and media timestamps untouched.
+                for (int i = 0; i < out.size(); i++) {
+                    if (out.get(i).getClass() == MediaCodecVideoRenderer.class) {
+                        MediaCodecVideoRenderer.Builder builder = new MediaCodecVideoRenderer.Builder(rendererContext)
+                                .setCodecAdapterFactory(getCodecAdapterFactory())
+                                .setMediaCodecSelector(mediaCodecSelector)
+                                .setAllowedJoiningTimeMs(allowedVideoJoiningTimeMs)
+                                .setEnableDecoderFallback(enableDecoderFallback)
+                                .setEventHandler(eventHandler)
+                                .setEventListener(eventListener)
+                                .setMaxDroppedFramesToNotify(MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY);
+                        out.set(i, new MediaCodecVideoRenderer(builder) {
+                            @Override
+                            public void render(long positionUs, long elapsedRealtimeUs) throws ExoPlaybackException {
+                                super.render(positionUs - 650_000L, elapsedRealtimeUs);
+                            }
+                        });
+                        break;
+                    }
+                }
+            }
+        };
         defaultRendererFactory.setEnableDecoderFallback(true);
         defaultRendererFactory.setExtensionRendererMode(determineExoPlayerExtensionRendererMode());
 
