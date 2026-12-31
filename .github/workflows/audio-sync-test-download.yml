@@ -1,0 +1,26 @@
+name: Publish audio sync test download
+on:
+  push:
+    branches: [audio-sync-test]
+    paths:
+      - '.github/workflows/audio-sync-test-download.yml'
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download verified successful build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 53057725430 --repo "$GITHUB_REPOSITORY" --name jellyfin-audio-sync-test --dir apk
+          mapfile -t apks < <(find apk -type f -name '*.apk')
+          test "${#apks[@]}" -eq 1
+          cp "${apks[0]}" jellyfin-audio-sync-test.apk
+      - name: Publish experimental APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create audio-sync-test-v0.20.3 jellyfin-audio-sync-test.apk --repo "$GITHUB_REPOSITORY" --target 19ea2daae54afbb93b97e2527436a9d3868a865b --prerelease --title "Audio sync test (v0.20.3)" --notes "Unofficial experimental debug build. Delays video rendering by 650 ms. Installs alongside the official Jellyfin app. Compilation succeeded; playback correction has not yet been tested."
