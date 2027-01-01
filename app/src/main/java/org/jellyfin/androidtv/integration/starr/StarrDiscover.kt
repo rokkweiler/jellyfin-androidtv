@@ -24,6 +24,8 @@ class StarrFilm(val json: String) {
     val runtime = data.optLong("runtime").coerceIn(0, 100000)
     val prediction = data.optDouble("prediction").takeIf { it.isFinite() && it in 0.0..5.0 }
     val publicRating = data.optDouble("vote").takeIf { it.isFinite() && it in 0.0..10.0 }?.toFloat()
+    val downloading = data.optBoolean("downloading")
+    val downloadHash = data.optString("downloadHash").takeIf { it.matches(Regex("[0-9a-f]{40}|[0-9a-f]{64}")) }
     val inLibrary = !data.isNull("inLibrary") && data.optBoolean("inLibrary")
     val offer = data.optString("recommendationOffer").takeUnless { it == "null" }.orEmpty()
     val posterUrl = data.optString("poster").takeIf { it.matches(Regex("/[A-Za-z0-9_.-]+")) }
@@ -60,6 +62,14 @@ data class StarrPage(val films: List<StarrFilm>, val total: Int, val page: Int, 
                      val libraryAvailable: Boolean, val genre: Int)
 
 object StarrDiscover {
+    private data class CacheKey(val address: String, val code: String, val revision: Int,
+                                val mode: String, val page: Int, val genre: Int?)
+    private data class CachedPage(val page: StarrPage, val at: Long)
+    private val cache = object : LinkedHashMap<CacheKey, CachedPage>(48, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<CacheKey, CachedPage>?) = size > 48
+    }
+    fun clearCache() = synchronized(cache) { cache.clear() }
+
     suspend fun connection(context: Context): StarrConnection {
         val session = GlobalContext.get().get<SessionRepository>().currentSession.value
         val profile = StarrClient.profile(session) ?: error("Connect to Starr in Settings first.")
@@ -68,12 +78,21 @@ object StarrDiscover {
 
     suspend fun page(context: Context, mode: String, page: Int, genre: Int?): StarrPage = withContext(Dispatchers.IO) {
         require(mode in setOf("best","gems","variety","explore","different","genre","browse"))
-        val data = StarrClient.request(connection(context), "/discover?mode=$mode&page=$page" +
+        val connection = connection(context)
+        val key = CacheKey(connection.address, connection.code, StarrClient.revision.value, mode, page, genre)
+        synchronized(cache) {
+            cache[key]?.takeIf { android.os.SystemClock.elapsedRealtime() - it.at < 300_000 }?.let {
+                return@withContext it.page
+            }
+        }
+        val data = StarrClient.request(connection, "/discover?mode=$mode&page=$page" +
             (genre?.let { "&genre=$it" } ?: ""), maxBytes = 2 * 1024 * 1024, timeout = 30000)
         val films = data.getJSONArray("films")
-        StarrPage((0 until films.length()).map { StarrFilm(films.getJSONObject(it).toString()) },
+        val result = StarrPage((0 until films.length()).map { StarrFilm(films.getJSONObject(it).toString()) },
             data.getInt("total"), data.getInt("page"), data.getInt("pageSize"),
             data.optBoolean("libraryAvailable"), data.optInt("genre",28))
+        synchronized(cache) { cache[key] = CachedPage(result, android.os.SystemClock.elapsedRealtime()) }
+        result
     }
 
     suspend fun options(context: Context): JSONObject = withContext(Dispatchers.IO) {
@@ -84,6 +103,6 @@ object StarrDiscover {
         withContext(Dispatchers.IO) {
             StarrClient.request(connection(context), "/movies/${film.id}/download",
                 body = mapOf("profile" to profile.toString(), "root" to root, "tags" to tags.toString(),
-                    "recommendation_offer" to film.offer), timeout = 120000)
+                    "recommendation_offer" to film.offer), timeout = 120000).also { clearCache() }
         }
 }

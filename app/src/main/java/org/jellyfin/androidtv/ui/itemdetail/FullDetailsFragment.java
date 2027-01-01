@@ -716,7 +716,8 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
                             else org.jellyfin.androidtv.ui.starr.StarrDownloadActionsKt.showStarrDownloadDialog(this, starrFilm, (TextUnderButton) v);
                         });
                 mDetailsOverviewRow.addAction(button);
-                if (starrFilm.getInLibrary()) {
+                org.jellyfin.androidtv.ui.starr.StarrDownloadActionsKt.bindStarrQueueButton(this, starrFilm, button);
+                if (starrFilm.getInLibrary() && !starrFilm.getDownloading()) {
                     mDetailsOverviewRow.addAction(TextUnderButton.create(requireContext(), R.drawable.ic_play, BUTTON_SIZE, 2,
                             "Open in Jellyfin", v -> org.jellyfin.androidtv.ui.starr.StarrDownloadActionsKt.openStarrLibraryFilm(this, starrFilm)));
                 }

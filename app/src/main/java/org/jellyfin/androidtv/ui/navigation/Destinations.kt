@@ -13,6 +13,7 @@ import org.jellyfin.androidtv.ui.browsing.GenericFolderFragment
 import org.jellyfin.androidtv.ui.browsing.SuggestedMoviesFragment
 import org.jellyfin.androidtv.ui.home.HomeFragment
 import org.jellyfin.androidtv.ui.starr.StarrDiscoverFragment
+import org.jellyfin.androidtv.ui.starr.StarrDownloadsFragment
 import org.jellyfin.androidtv.ui.itemdetail.FullDetailsFragment
 import org.jellyfin.androidtv.ui.itemdetail.ItemListFragment
 import org.jellyfin.androidtv.ui.itemdetail.MusicFavoritesListFragment
@@ -35,6 +36,10 @@ object Destinations {
 	// General
 	val home = fragmentDestination<HomeFragment>()
 	val starrDiscover = fragmentDestination<StarrDiscoverFragment>()
+	fun starrDownloads(movieId: Long = 0, hash: String? = null) = fragmentDestination<StarrDownloadsFragment> {
+		putLong("movieId", movieId)
+		putString("hash", hash)
+	}
 	fun starrDetails(json: String) = fragmentDestination<FullDetailsFragment> {
 		putString("StarrFilm", json)
 	}

@@ -54,6 +54,7 @@ enum class MainToolbarActiveButton {
 	Home,
 	Search,
 	Discover,
+	Downloads,
 
 	None,
 }
@@ -91,7 +92,7 @@ private fun MainToolbar(
 	val session by sessionRepository.currentSession.collectAsState()
 	val starrRevision by StarrClient.revision.collectAsState()
 	val showDiscover = remember(context, session, starrRevision) { StarrClient.hasConnection(context, session) }
-	val touchTarget = if (handheld) Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp) else Modifier
+	val touchTarget = if (handheld) Modifier.sizeIn(minWidth = if (showDiscover) 42.dp else 48.dp, minHeight = 48.dp) else Modifier
 	val activeButtonColors = ButtonDefaults.colors(
 		containerColor = JellyfinTheme.colorScheme.buttonActive,
 		contentColor = JellyfinTheme.colorScheme.onButtonActive,
@@ -171,7 +172,17 @@ private fun MainToolbar(
 						colors = if (activeButton == MainToolbarActiveButton.Discover) activeButtonColors else ButtonDefaults.colors(),
 					) {
 						Icon(ImageVector.vectorResource(R.drawable.ic_starr_sparkles), contentDescription = "Discover")
-					}
+                    }
+                    if (showDiscover) IconButton(
+                        onClick = {
+                            if (activeButton != MainToolbarActiveButton.Downloads)
+                                navigationRepository.navigate(Destinations.starrDownloads())
+                        },
+                        modifier = touchTarget,
+                        colors = if (activeButton == MainToolbarActiveButton.Downloads) activeButtonColors else ButtonDefaults.colors(),
+                    ) {
+                        Icon(ImageVector.vectorResource(R.drawable.ic_starr_download), contentDescription = "Downloads")
+                    }
 				} else ProvideTextStyle(JellyfinTheme.typography.default.copy(fontWeight = FontWeight.Bold)) {
 					Button(
 						onClick = {
@@ -201,7 +212,15 @@ private fun MainToolbar(
 						},
 						colors = if (activeButton == MainToolbarActiveButton.Discover) activeButtonColors else ButtonDefaults.colors(),
 						content = { Text("Discover") }
-					)
+                    )
+                    if (showDiscover) Button(
+                        onClick = {
+                            if (activeButton != MainToolbarActiveButton.Downloads)
+                                navigationRepository.navigate(Destinations.starrDownloads())
+                        },
+                        colors = if (activeButton == MainToolbarActiveButton.Downloads) activeButtonColors else ButtonDefaults.colors(),
+                        content = { Text("Downloads") }
+                    )
 				}
 			}
 		},

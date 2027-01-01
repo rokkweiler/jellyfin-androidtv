@@ -67,8 +67,7 @@ fun showStarrDownloadDialog(fragment: Fragment, film: StarrFilm, button: TextUnd
                             val result = StarrDiscover.download(fragment.requireContext(), film, profile, root,
                                 JSONArray(tagInput.text.toString().split(',').map { it.trim() }.filter { it.isNotBlank() }))
                             if (!result.optBoolean("ok")) error("Starr could not add this film.")
-                            button.setLabel("In library")
-                            button.setOnClickListener { say("Already added to Radarr.") }
+                            bindViewDownloads(fragment, film, button)
                             say(if (result.optBoolean("existing")) "Already in Radarr." else "Added to Radarr.")
                         } catch (e: CancellationException) { throw e }
                         catch (e: Exception) {
@@ -107,5 +106,26 @@ fun openStarrLibraryFilm(fragment: Fragment, film: StarrFilm) {
             else Toast.makeText(fragment.requireContext(), "Not yet available in Jellyfin.", Toast.LENGTH_LONG).show()
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { fragment.context?.let { Toast.makeText(it, "Could not check Jellyfin.", Toast.LENGTH_LONG).show() } }
+    }
+}
+
+
+private fun bindViewDownloads(fragment: Fragment, film: StarrFilm, button: TextUnderButton, hash: String? = film.downloadHash) {
+    button.setLabel("View in downloads")
+    button.setOnClickListener {
+        org.koin.core.context.GlobalContext.get().get<org.jellyfin.androidtv.ui.navigation.NavigationRepository>()
+            .navigate(org.jellyfin.androidtv.ui.navigation.Destinations.starrDownloads(film.id, hash))
+    }
+}
+
+fun bindStarrQueueButton(fragment: Fragment, film: StarrFilm, button: TextUnderButton) {
+    if (film.downloading) bindViewDownloads(fragment, film, button)
+    fragment.viewLifecycleOwner.lifecycleScope.launch {
+        try {
+            val queue = org.jellyfin.androidtv.integration.starr.StarrDownloads.snapshot(fragment.requireContext())
+            val match = queue.items.firstOrNull { it.film?.id == film.id }
+            if (match != null) bindViewDownloads(fragment, film, button, match.hash)
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { /* Older Starr or unavailable queue: keep the existing action. */ }
     }
 }

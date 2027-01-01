@@ -162,7 +162,7 @@ class StarrDiscoverFragment : Fragment() {
                     when {
                         error != null -> {
                             Text(error.orEmpty(), color = Color.White)
-                            Button(onClick = { retry++ }) { Text("Retry") }
+                            Button(onClick = { StarrDiscover.clearCache(); retry++ }) { Text("Retry") }
                         }
                         loading -> Text("Loading films…", color = Color.White)
                         exhausted -> Text("No films match Starr's filters.", color = Color.White)
@@ -208,7 +208,7 @@ class StarrDiscoverFragment : Fragment() {
                     if (films.isNotEmpty() && (loading || error != null)) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             if (error != null) {
-                                Button(onClick = { retry++ }) { Text("Couldn't load more films • Retry") }
+                                Button(onClick = { StarrDiscover.clearCache(); retry++ }) { Text("Couldn't load more films • Retry") }
                             } else Text("Loading more films…", color = Color.White,
                                 modifier = Modifier.padding(8.dp))
                         }
