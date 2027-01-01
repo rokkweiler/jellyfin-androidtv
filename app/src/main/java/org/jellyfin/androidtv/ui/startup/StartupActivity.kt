@@ -39,6 +39,7 @@ import org.jellyfin.androidtv.ui.itemhandling.ItemLauncherHelper
 import org.jellyfin.androidtv.ui.navigation.Destinations
 import org.jellyfin.androidtv.ui.navigation.NavigationRepository
 import org.jellyfin.androidtv.ui.playback.MediaManager
+import org.jellyfin.androidtv.ui.settings.screen.checkAutomaticUpdateAtStartup
 import org.jellyfin.androidtv.ui.startup.fragment.SelectServerFragment
 import org.jellyfin.androidtv.ui.startup.fragment.ServerFragment
 import org.jellyfin.androidtv.ui.startup.fragment.SplashFragment
@@ -58,6 +59,7 @@ class StartupActivity : FragmentActivity() {
 		const val EXTRA_ITEM_ID = "ItemId"
 		const val EXTRA_ITEM_IS_USER_VIEW = "ItemIsUserView"
 		const val EXTRA_HIDE_SPLASH = "HideSplash"
+		private var automaticUpdateAttemptedInProcess = false
 	}
 
 	private val startupViewModel: StartupViewModel by viewModel()
@@ -70,6 +72,7 @@ class StartupActivity : FragmentActivity() {
 	private val socketListener: SocketHandler by inject()
 
 	private lateinit var binding: ActivityStartupBinding
+	private var openingNextActivity = false
 
 	private val networkPermissionsRequester = registerForActivityResult(
 		ActivityResultContracts.RequestMultiplePermissions()
@@ -135,11 +138,22 @@ class StartupActivity : FragmentActivity() {
 		}.launchIn(lifecycleScope)
 
 	private suspend fun openNextActivity() {
+		if (openingNextActivity) return
+		openingNextActivity = true
 		val itemId = when {
 			intent.action == Intent.ACTION_VIEW && intent.data != null -> intent.data.toString()
 			else -> intent.getStringExtra(EXTRA_ITEM_ID)
 		}?.toUUIDOrNull()
 		val itemIsUserView = intent.getBooleanExtra(EXTRA_ITEM_IS_USER_VIEW, false)
+
+		// Apply opt-in updates only before normal browsing, never on a playback/deep-link launch.
+		if (!automaticUpdateAttemptedInProcess) {
+			automaticUpdateAttemptedInProcess = true
+			if (itemId == null && (intent.action == Intent.ACTION_MAIN || intent.action == null)) {
+				checkAutomaticUpdateAtStartup(this)
+				if (isFinishing || isDestroyed) return
+			}
+		}
 
 		Timber.i("Determining next activity (action=${intent.action}, itemId=$itemId, itemIsUserView=$itemIsUserView)")
 
