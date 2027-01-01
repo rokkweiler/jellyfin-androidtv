@@ -41,7 +41,7 @@ import org.jellyfin.androidtv.ui.browsing.composable.inforow.BaseItemInfoRow
 import org.jellyfin.androidtv.ui.composable.item.ItemCard
 import org.jellyfin.androidtv.ui.navigation.Destinations
 import org.jellyfin.androidtv.ui.navigation.NavigationRepository
-import org.jellyfin.androidtv.ui.shared.toolbar.MainToolbar
+import org.jellyfin.androidtv.ui.shared.toolbar.MainTabPage
 import org.jellyfin.androidtv.ui.shared.toolbar.MainToolbarActiveButton
 import org.jellyfin.androidtv.util.isHandheldDevice
 import org.koin.android.ext.android.inject
@@ -118,8 +118,7 @@ class StarrDiscoverFragment : Fragment() {
             }
         }
 
-        Column(Modifier.fillMaxSize()) {
-            MainToolbar(MainToolbarActiveButton.Discover)
+        MainTabPage(MainToolbarActiveButton.Discover) {
             Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = if (handheld) 8.dp else 24.dp)) {
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 3.dp),

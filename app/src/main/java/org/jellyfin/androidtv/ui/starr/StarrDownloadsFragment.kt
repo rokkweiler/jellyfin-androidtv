@@ -1,6 +1,11 @@
 package org.jellyfin.androidtv.ui.starr
 
 import android.os.Bundle
+import android.app.AlertDialog
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import org.jellyfin.androidtv.R
+import org.jellyfin.androidtv.ui.base.Icon
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.compose.animation.core.animateFloatAsState
@@ -44,7 +49,7 @@ import org.jellyfin.androidtv.integration.starr.StarrDownloads
 import org.jellyfin.androidtv.ui.base.Text
 import org.jellyfin.androidtv.ui.navigation.Destinations
 import org.jellyfin.androidtv.ui.navigation.NavigationRepository
-import org.jellyfin.androidtv.ui.shared.toolbar.MainToolbar
+import org.jellyfin.androidtv.ui.shared.toolbar.MainTabPage
 import org.jellyfin.androidtv.ui.shared.toolbar.MainToolbarActiveButton
 import org.jellyfin.androidtv.util.isHandheldDevice
 import org.koin.android.ext.android.inject
@@ -97,8 +102,7 @@ class StarrDownloadsFragment : Fragment() {
             }
         }
 
-        Column(Modifier.fillMaxSize()) {
-            MainToolbar(MainToolbarActiveButton.Downloads)
+        MainTabPage(MainToolbarActiveButton.Downloads) {
             Column(Modifier.fillMaxSize().padding(horizontal = if (handheld) 8.dp else 24.dp)) {
                 val data = queue
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -132,6 +136,54 @@ class StarrDownloadsFragment : Fragment() {
                             },
                             enabled = data?.controls == true && error == null && pending == null,
                             busy = pending == item.hash,
+                            onDelete = {
+                                if (data?.deletion != true) {
+                                    AlertDialog.Builder(context).setTitle("Delete downloads")
+                                        .setMessage("Enable Jellyfin deletion in Starr Settings first.")
+                                        .setPositiveButton("OK", null).show()
+                                } else if (pending == null && error == null) {
+                                    pending = item.hash
+                                    actionError = null
+                                    scope.launch {
+                                        try {
+                                            val choices = StarrDownloads.deletePlan(context, item.hash)
+                                            if (choices.isEmpty()) throw IllegalStateException("No safe deletion choices.")
+                                            val labels = choices.map { option ->
+                                                val manager = option.manager.replaceFirstChar { it.uppercase() }
+                                                when (option.action) {
+                                                    "all" -> "Remove from $manager + delete all ${option.count} downloads"
+                                                    "remove" -> "Remove from $manager + delete this download"
+                                                    else -> "Delete this download"
+                                                }
+                                            }.toTypedArray()
+                                            AlertDialog.Builder(context).setTitle(item.title)
+                                                .setItems(labels) { _, index ->
+                                                    val choice = choices[index]
+                                                    val message = if (choice.action == "files") "Permanently delete this download and its files?"
+                                                    else if (choice.manager == "sonarr") "Remove the entire series from Sonarr and delete ${choice.count} download(s)? Imported library files are kept."
+                                                    else "Remove the film from Radarr and delete ${choice.count} download(s)? Imported library files are kept."
+                                                    AlertDialog.Builder(context).setTitle("Confirm deletion")
+                                                        .setMessage(message).setNegativeButton("Cancel", null)
+                                                        .setPositiveButton("Delete") { _, _ ->
+                                                            if (pending != null) return@setPositiveButton
+                                                            pending = item.hash
+                                                            scope.launch {
+                                                                try {
+                                                                    StarrDownloads.delete(context, choice.token)
+                                                                    flipped = null
+                                                                    queue = stableQueue(queue, StarrDownloads.snapshot(context))
+                                                                } catch (e: CancellationException) { throw e }
+                                                                catch (_: Exception) { actionError = "Deletion not fully confirmed. Check Starr before retrying." }
+                                                                finally { pending = null }
+                                                            }
+                                                        }.show()
+                                                }.setNegativeButton("Cancel", null).show()
+                                        } catch (e: CancellationException) { throw e }
+                                        catch (_: Exception) { actionError = "Could not prepare safe deletion. Refresh the queue." }
+                                        finally { pending = null }
+                                    }
+                                }
+                            },
                             onPower = {
                                 if (pending == null && error == null && data?.controls == true) {
                                     pending = item.hash
@@ -139,7 +191,7 @@ class StarrDownloadsFragment : Fragment() {
                                     scope.launch {
                                         try {
                                             StarrDownloads.power(context, item.hash, item.paused)
-                                            queue = StarrDownloads.snapshot(context)
+                                            queue = stableQueue(queue, StarrDownloads.snapshot(context))
                                         } catch (e: CancellationException) { throw e }
                                         catch (e: Exception) { actionError = e.message ?: "Could not change download." }
                                         finally { pending = null }
@@ -165,17 +217,33 @@ private fun DownloadPoster(
     enabled: Boolean,
     busy: Boolean,
     onPower: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     val shape = RoundedCornerShape(7.dp)
     var focused by remember { mutableStateOf(false) }
     var okDown by remember { mutableStateOf(false) }
+    var deleteSelected by remember(flipped) { mutableStateOf(false) }
+    val statusColor = when {
+        item.paused || item.status.lowercase() in setOf("stopped", "error", "replaced") -> Color(0xFFE5757D)
+        item.status.lowercase() in setOf("waiting", "queued", "deferred", "busy") -> Color(0xFFFFB366)
+        else -> Color(0xFFB39DFF)
+    }
+    val trackColor = when (statusColor) {
+        Color(0xFFE5757D) -> Color(0xFF682C36)
+        Color(0xFFFFB366) -> Color(0xFF74471D)
+        else -> Color(0xFF41305E)
+    }
     val angle by animateFloatAsState(if (flipped) 180f else 0f, tween(300), label = "posterFlip")
     Column {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)
             .onFocusChanged { focused = it.hasFocus; if (!focused) okDown = false }
             .onPreviewKeyEvent { event ->
                 val key = event.nativeKeyEvent
-                if (key.keyCode !in setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)) false
+                if (flipped && key.action == KeyEvent.ACTION_DOWN && key.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && !deleteSelected) {
+                    deleteSelected = true; true
+                } else if (flipped && key.action == KeyEvent.ACTION_DOWN && key.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && deleteSelected) {
+                    deleteSelected = false; true
+                } else if (key.keyCode !in setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)) false
                 else {
                     if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) okDown = true
                     if (key.action == KeyEvent.ACTION_UP) {
@@ -183,6 +251,7 @@ private fun DownloadPoster(
                         okDown = false
                         if (activate) {
                             if (key.eventTime - key.downTime >= 450L) onFlip()
+                            else if (flipped && deleteSelected && !busy) onDelete()
                             else if (flipped && enabled) onPower()
                             else if (!flipped) onOpen()
                         }
@@ -202,36 +271,47 @@ private fun DownloadPoster(
                         contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 }
             } else {
-                Column(Modifier.fillMaxSize().graphicsLayer { rotationY = 180f }.padding(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(Modifier.fillMaxSize().graphicsLayer { rotationY = 180f }.padding(7.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(item.title, color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${item.status.replaceFirstChar { it.uppercase() }} • ${formatBytes(item.speed)}/s",
-                        color = Color.White, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${formatBytes(item.size)} • ${formatBytes(item.left)} left", color = Color.White,
+                    Text(item.status.replaceFirstChar { it.uppercase() }, color = statusColor, fontSize = 10.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${formatBytes(item.speed)}/s", color = Color.White, fontSize = 14.sp, maxLines = 1)
+                    Text("${formatBytes(item.size)}  ·  ${formatBytes(item.left)} left", color = Color.White.copy(alpha = .9f),
                         fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (item.quality.isNotBlank()) Text(item.quality, color = Color.White,
                         fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (item.eta != null) Text("ETA ${item.eta / 3600}h ${item.eta / 60 % 60}m",
-                        color = Color.White, fontSize = 10.sp, maxLines = 1)
-                    Text(item.name, color = Color.White.copy(alpha = .8f), fontSize = 10.sp,
+                        color = Color.White.copy(alpha = .8f), fontSize = 10.sp, maxLines = 1)
+                    Text(item.name, color = Color.White.copy(alpha = .65f), fontSize = 9.sp,
                         modifier = Modifier.weight(1f), overflow = TextOverflow.Ellipsis)
-                    Box(Modifier.fillMaxWidth().height(28.dp)
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(if (enabled && focused) Color(0xFF6650A4) else Color(0xFF45454B))
-                        .focusProperties { canFocus = false }
-                        .clickable(enabled = enabled && flipped, onClick = onPower),
-                        contentAlignment = Alignment.Center) {
-                        Text(if (busy) "Working…" else if (item.paused) "Start" else "Stop",
-                            fontSize = 12.sp, color = Color.White)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(Modifier.weight(1f).height(28.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(if (enabled && focused && !deleteSelected) Color(0xFF6650A4) else Color(0xFF45454B))
+                            .focusProperties { canFocus = false }
+                            .clickable(enabled = enabled && flipped, onClick = onPower),
+                            contentAlignment = Alignment.Center) {
+                            Text(if (busy) "Working…" else if (item.paused) "Start" else "Stop",
+                                fontSize = 11.sp, color = Color.White)
+                        }
+                        Box(Modifier.size(28.dp).clip(RoundedCornerShape(5.dp))
+                            .background(if (focused && deleteSelected) Color(0xFF9C404A) else Color(0xFF45454B))
+                            .focusProperties { canFocus = false }
+                            .clickable(enabled = !busy && flipped, onClick = onDelete),
+                            contentAlignment = Alignment.Center) {
+                            Icon(ImageVector.vectorResource(R.drawable.ic_trash), contentDescription = "Delete download",
+                                modifier = Modifier.size(16.dp), tint = Color.White)
+                        }
                     }
                 }
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = .22f))) {
-                Box(Modifier.fillMaxWidth(item.progress).fillMaxHeight().background(Color(0xFFB39DFF)))
+            Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(trackColor)) {
+                Box(Modifier.fillMaxWidth(item.progress).fillMaxHeight().background(statusColor))
             }
-            Text("${(item.progress * 100).toInt()}%", color = Color.White, fontSize = 10.sp,
+            Text("${(item.progress * 100).toInt()}%", color = statusColor, fontSize = 10.sp,
                 modifier = Modifier.padding(start = 4.dp))
         }
     }

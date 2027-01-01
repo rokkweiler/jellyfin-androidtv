@@ -105,13 +105,14 @@ fun ToolbarLayout(
 @Composable
 fun ToolbarButtons(
 	modifier: Modifier = Modifier,
+	spacing: androidx.compose.ui.unit.Dp = 8.dp,
 	content: @Composable RowScope.() -> Unit,
 ) {
 	Row(
 		modifier = modifier
 			.focusRestorer()
 			.focusGroup(),
-		horizontalArrangement = Arrangement.spacedBy(8.dp),
+		horizontalArrangement = Arrangement.spacedBy(spacing),
 		verticalAlignment = Alignment.CenterVertically,
 	) {
 		JellyfinTheme(

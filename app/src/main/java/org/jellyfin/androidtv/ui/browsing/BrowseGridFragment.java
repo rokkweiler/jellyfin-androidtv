@@ -148,6 +148,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
         // top + bottom in dp, elements scale with density so adjust accordingly
         mGridHeight = Math.round(display.heightPixels / getResources().getDisplayMetrics().density - 130.6f);
         mGridWidth = Math.round(display.widthPixels / getResources().getDisplayMetrics().density);
+        if (getArguments().getBoolean("MainFilmsTab")) mGridHeight = Math.max(100, mGridHeight - 95);
 
 
         mActivity = getActivity();

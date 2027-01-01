@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -52,9 +53,10 @@ import org.koin.compose.viewmodel.koinActivityViewModel
 enum class MainToolbarActiveButton {
 	User,
 	Home,
-	Search,
+	Films,
 	Discover,
 	Downloads,
+	Search,
 
 	None,
 }
@@ -82,6 +84,7 @@ private fun MainToolbar(
 	activeButton: MainToolbarActiveButton,
 ) {
 	val focusRequester = remember { FocusRequester() }
+    val tabState = LocalMainTabState.current
 	val navigationRepository = koinInject<NavigationRepository>()
 	val mediaManager = koinInject<MediaManager>()
 	val sessionRepository = koinInject<SessionRepository>()
@@ -137,93 +140,40 @@ private fun MainToolbar(
 				)
 			}
 		},
-		center = {
-			ToolbarButtons(
-				modifier = Modifier
-					.focusRequester(focusRequester)
-			) {
-				if (handheld) {
-					IconButton(
-						onClick = {
-							if (activeButton != MainToolbarActiveButton.Home)
-								navigationRepository.navigate(Destinations.home, replace = true)
-						},
-						modifier = touchTarget,
-						colors = if (activeButton == MainToolbarActiveButton.Home) activeButtonColors else ButtonDefaults.colors(),
-					) {
-						Icon(ImageVector.vectorResource(R.drawable.ic_house), contentDescription = stringResource(R.string.lbl_home))
-					}
-					IconButton(
-						onClick = {
-							if (activeButton != MainToolbarActiveButton.Search)
-								navigationRepository.navigate(Destinations.search())
-						},
-						modifier = touchTarget,
-						colors = if (activeButton == MainToolbarActiveButton.Search) activeButtonColors else ButtonDefaults.colors(),
-					) {
-						Icon(ImageVector.vectorResource(R.drawable.ic_search), contentDescription = stringResource(R.string.lbl_search))
-					}
-					if (showDiscover) IconButton(
-						onClick = {
-							if (activeButton != MainToolbarActiveButton.Discover)
-								navigationRepository.navigate(Destinations.starrDiscover)
-						},
-						modifier = touchTarget,
-						colors = if (activeButton == MainToolbarActiveButton.Discover) activeButtonColors else ButtonDefaults.colors(),
-					) {
-						Icon(ImageVector.vectorResource(R.drawable.ic_starr_sparkles), contentDescription = "Discover")
+        center = {
+            val tabs = listOf(
+                Triple(MainToolbarActiveButton.Home, stringResource(R.string.lbl_home), R.drawable.ic_house),
+                Triple(MainToolbarActiveButton.Films, "Films", R.drawable.ic_movie),
+            ) + (if (showDiscover) listOf(
+                Triple(MainToolbarActiveButton.Discover, "Discover", R.drawable.ic_starr_sparkles),
+                Triple(MainToolbarActiveButton.Downloads, "Downloads", R.drawable.ic_starr_download),
+            ) else emptyList()) + listOf(
+                Triple(MainToolbarActiveButton.Search, stringResource(R.string.lbl_search), R.drawable.ic_search),
+            )
+            ToolbarButtons(modifier = Modifier.focusRequester(focusRequester), spacing = if (handheld) 3.dp else 8.dp) {
+                tabs.forEach { (tab, title, icon) ->
+                    val active = tab == activeButton
+                    val modifier = if (active && tabState != null)
+                        Modifier.focusRequester(tabState.activeRequester).onFocusChanged { tabState.activeFocused = it.isFocused }
+                    else Modifier
+                    val click: () -> Unit = {
+                        if (!active) {
+                            if (tabState != null) tabState.open(tab)
+                            else navigationRepository.navigate(tab.destination(), replace = true)
+                        }
                     }
-                    if (showDiscover) IconButton(
-                        onClick = {
-                            if (activeButton != MainToolbarActiveButton.Downloads)
-                                navigationRepository.navigate(Destinations.starrDownloads())
-                        },
-                        modifier = touchTarget,
-                        colors = if (activeButton == MainToolbarActiveButton.Downloads) activeButtonColors else ButtonDefaults.colors(),
+                    val colors = if (active) activeButtonColors else ButtonDefaults.colors()
+                    if (handheld) IconButton(
+                        onClick = click, modifier = modifier.sizeIn(minWidth = 36.dp, minHeight = 44.dp),
+                        contentPadding = PaddingValues(6.dp), colors = colors,
                     ) {
-                        Icon(ImageVector.vectorResource(R.drawable.ic_starr_download), contentDescription = "Downloads")
+                        Icon(ImageVector.vectorResource(icon), contentDescription = title)
+                    } else ProvideTextStyle(JellyfinTheme.typography.default.copy(fontWeight = FontWeight.Bold)) {
+                        Button(onClick = click, modifier = modifier, colors = colors) { Text(title) }
                     }
-				} else ProvideTextStyle(JellyfinTheme.typography.default.copy(fontWeight = FontWeight.Bold)) {
-					Button(
-						onClick = {
-							if (activeButton != MainToolbarActiveButton.Home) {
-								navigationRepository.navigate(
-									Destinations.home,
-									replace = true,
-								)
-							}
-						},
-						colors = if (activeButton == MainToolbarActiveButton.Home) activeButtonColors else ButtonDefaults.colors(),
-						content = { Text(stringResource(R.string.lbl_home)) }
-					)
-					Button(
-						onClick = {
-							if (activeButton != MainToolbarActiveButton.Search) {
-								navigationRepository.navigate(Destinations.search())
-							}
-						},
-						colors = if (activeButton == MainToolbarActiveButton.Search) activeButtonColors else ButtonDefaults.colors(),
-						content = { Text(stringResource(R.string.lbl_search)) }
-					)
-					if (showDiscover) Button(
-						onClick = {
-							if (activeButton != MainToolbarActiveButton.Discover)
-								navigationRepository.navigate(Destinations.starrDiscover)
-						},
-						colors = if (activeButton == MainToolbarActiveButton.Discover) activeButtonColors else ButtonDefaults.colors(),
-						content = { Text("Discover") }
-                    )
-                    if (showDiscover) Button(
-                        onClick = {
-                            if (activeButton != MainToolbarActiveButton.Downloads)
-                                navigationRepository.navigate(Destinations.starrDownloads())
-                        },
-                        colors = if (activeButton == MainToolbarActiveButton.Downloads) activeButtonColors else ButtonDefaults.colors(),
-                        content = { Text("Downloads") }
-                    )
-				}
-			}
-		},
+                }
+            }
+        },
 		end = {
 			ToolbarButtons {
 				IconButton(

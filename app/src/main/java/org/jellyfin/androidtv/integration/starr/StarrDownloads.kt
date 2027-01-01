@@ -25,15 +25,37 @@ class StarrDownload(row: JSONObject) {
 }
 
 data class StarrDownloadQueue(val items: List<StarrDownload>, val speed: Long?, val free: Long?,
-                             val count: Int, val controls: Boolean)
+                             val count: Int, val controls: Boolean, val deletion: Boolean = false)
+
+data class StarrDeleteChoice(val token: String, val action: String, val manager: String, val count: Int)
 
 object StarrDownloads {
+    suspend fun deletePlan(context: Context, hash: String): List<StarrDeleteChoice> = withContext(Dispatchers.IO) {
+        require(hash.matches(Regex("[0-9a-f]{40}|[0-9a-f]{64}")))
+        val data = StarrClient.request(StarrDiscover.connection(context), "/queue/delete-plan",
+            body = mapOf("hash" to hash), timeout = 60000)
+        val options = data.getJSONArray("options")
+        (0 until options.length()).map { index ->
+            val option = options.getJSONObject(index)
+            StarrDeleteChoice(option.getString("token"), option.getString("action"),
+                option.optString("manager"), option.optInt("count", 1))
+        }
+    }
+
+    suspend fun delete(context: Context, token: String) = withContext(Dispatchers.IO) {
+        require(token.matches(Regex("[A-Za-z0-9_-]{32}")))
+        val result = StarrClient.request(StarrDiscover.connection(context), "/queue/delete",
+            body = mapOf("token" to token), timeout = 120000)
+        check(result.optBoolean("ok"))
+        StarrDiscover.clearCache()
+    }
+
     suspend fun snapshot(context: Context): StarrDownloadQueue = withContext(Dispatchers.IO) {
         val data = StarrClient.request(StarrDiscover.connection(context), "/queue", maxBytes = 4 * 1024 * 1024, timeout = 15000)
         val rows = data.getJSONArray("items")
         StarrDownloadQueue((0 until rows.length()).map { StarrDownload(rows.getJSONObject(it)) },
             data.optLong("speed", -1).takeIf { it >= 0 }, data.optLong("free", -1).takeIf { it >= 0 },
-            data.optInt("count", rows.length()), data.optBoolean("controls"))
+            data.optInt("count", rows.length()), data.optBoolean("controls"), data.optBoolean("deletion"))
     }
 
     suspend fun power(context: Context, hash: String, run: Boolean) = withContext(Dispatchers.IO) {

@@ -3,6 +3,8 @@ package org.jellyfin.androidtv.ui.browsing
 import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.FocusFinder
+import androidx.leanback.widget.BaseGridView
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -46,6 +48,27 @@ class MainActivity : FragmentActivity() {
 	private val userRepository by inject<UserRepository>()
 	private val interactionTrackerViewModel by viewModel<InteractionTrackerViewModel>()
 	private val workManager by inject<WorkManager>()
+
+    internal var mainTabEdge: ((Int) -> Boolean)? = null
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val direction = when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> -1
+            KeyEvent.KEYCODE_DPAD_RIGHT -> 1
+            else -> 0
+        }
+        if (direction != 0 && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && mainTabEdge != null) {
+            val focused = currentFocus
+            var ancestor = focused?.parent
+            while (ancestor != null && ancestor !is BaseGridView) ancestor = ancestor.parent
+            val grid = ancestor as? BaseGridView
+            if (grid != null && focused != null && !grid.canScrollHorizontally(direction)) {
+                val next = FocusFinder.getInstance().findNextFocus(grid, focused, if (direction < 0) View.FOCUS_LEFT else View.FOCUS_RIGHT)
+                if ((next == null || next == focused) && mainTabEdge?.invoke(direction) == true) return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		applyTheme()
