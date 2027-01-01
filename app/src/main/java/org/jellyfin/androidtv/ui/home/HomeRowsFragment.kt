@@ -7,6 +7,8 @@ import org.jellyfin.androidtv.ui.browsing.TouchRowsFragment
 import org.jellyfin.androidtv.ui.browsing.NativeTouchRowsView
 import org.jellyfin.androidtv.util.isHandheldDevice
 import android.view.ViewGroup
+import android.view.LayoutInflater
+import android.widget.FrameLayout
 import androidx.leanback.widget.ListRow
 import androidx.leanback.widget.OnItemViewClickedListener
 import androidx.leanback.widget.OnItemViewSelectedListener
@@ -185,11 +187,23 @@ class HomeRowsFragment : TouchRowsFragment(), AudioEventListener, View.OnKeyList
 		mediaManager.addAudioEventListener(this)
 	}
 
+	// Leanback returns its VerticalGridView as the fragment root, so its parent
+	// may be a FragmentContainerView (which rejects ordinary child views).
+	// Wrap it before FragmentManager attaches it, then add our native rows inside.
+	override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? {
+		val grid = super.onCreateView(inflater, container, savedInstanceState) ?: return null
+		if (!requireContext().isHandheldDevice()) return grid
+		return FrameLayout(requireContext()).apply {
+			addView(grid, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+			grid.visibility = View.GONE
+		}
+	}
+
 	override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
 		super.onViewCreated(view, savedInstanceState)
 		if (!requireContext().isHandheldDevice()) return
 		val grid = verticalGridView
-		val parent = grid.parent as? ViewGroup ?: return
+		val parent = view as? FrameLayout ?: return
 		grid.visibility = View.GONE
 		nativeRows = NativeTouchRowsView(requireContext()).also { rows ->
 			parent.addView(rows, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
