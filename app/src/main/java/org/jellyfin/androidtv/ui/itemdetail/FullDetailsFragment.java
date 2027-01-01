@@ -723,6 +723,8 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
                             else org.jellyfin.androidtv.ui.starr.StarrDownloadActionsKt.showStarrDownloadDialog(this, starrFilm, (TextUnderButton) v);
                         });
                 mDetailsOverviewRow.addAction(button);
+                mDetailsOverviewRow.addAction(TextUnderButton.create(requireContext(), R.drawable.ic_trailer, BUTTON_SIZE, 2,
+                        "Trailers", v -> org.jellyfin.androidtv.ui.starr.StarrDownloadActionsKt.showStarrTrailers(this, starrFilm)));
                 org.jellyfin.androidtv.ui.starr.StarrDownloadActionsKt.bindStarrQueueButton(this, starrFilm, button);
                 if (starrFilm.getInLibrary() && !starrFilm.getDownloading()) {
                     mDetailsOverviewRow.addAction(TextUnderButton.create(requireContext(), R.drawable.ic_play, BUTTON_SIZE, 2,
@@ -794,6 +796,7 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
     }
 
     private void deleteItem() {
+        if (org.jellyfin.androidtv.ui.starr.StarrDownloadActionsKt.showManagedLibraryDelete(this, mBaseItem)) return;
         Timber.i("Showing item delete confirmation");
         new AlertDialog.Builder(requireContext())
                 .setTitle(getString(R.string.item_delete_confirm_title))
@@ -1056,7 +1059,7 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
             deletableItem = mBaseItem.getCanDelete();
         else if (mBaseItem.getCanDelete() != null) deletableItem = mBaseItem.getCanDelete();
 
-        if (deletableItem) {
+        if (deletableItem || org.jellyfin.androidtv.ui.starr.StarrDownloadActionsKt.canManageLibraryDelete(this, mBaseItem)) {
             deleteButton = TextUnderButton.create(requireContext(), R.drawable.ic_delete, buttonSize, 0, getString(R.string.lbl_delete), new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {

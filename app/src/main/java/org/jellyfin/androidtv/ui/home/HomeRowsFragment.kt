@@ -38,6 +38,20 @@ import org.jellyfin.androidtv.data.model.DataRefreshService
 import org.jellyfin.androidtv.data.repository.CustomMessageRepository
 import org.jellyfin.androidtv.data.repository.NotificationsRepository
 import org.jellyfin.androidtv.data.repository.UserViewsRepository
+import org.jellyfin.androidtv.data.repository.ItemRepository
+import org.jellyfin.androidtv.integration.starr.StarrClient
+import org.jellyfin.androidtv.integration.starr.StarrDiscover
+import org.jellyfin.androidtv.auth.repository.SessionRepository
+import org.jellyfin.androidtv.preference.LibraryPreferences
+import org.jellyfin.androidtv.preference.PreferencesRepository
+import org.jellyfin.androidtv.ui.itemhandling.BaseItemDtoBaseRowItem
+import org.jellyfin.androidtv.ui.itemhandling.ItemLauncherHelper
+import org.jellyfin.sdk.api.client.extensions.itemsApi
+import org.jellyfin.sdk.model.api.BaseItemDto
+import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.request.GetItemsRequest
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import org.jellyfin.androidtv.data.service.BackgroundService
 import org.jellyfin.androidtv.preference.UserPreferences
 import org.jellyfin.androidtv.preference.UserSettingPreferences
@@ -67,6 +81,8 @@ import kotlin.time.Duration.Companion.seconds
 
 class HomeRowsFragment : TouchRowsFragment(), AudioEventListener, View.OnKeyListener {
 	private val api by inject<ApiClient>()
+    private val sessions by inject<SessionRepository>()
+    private val libraryPreferences by inject<PreferencesRepository>()
 	private val backgroundService by inject<BackgroundService>()
 	private val playbackManager by inject<PlaybackManager>()
 	private val mediaManager by inject<MediaManager>()
@@ -105,6 +121,20 @@ class HomeRowsFragment : TouchRowsFragment(), AudioEventListener, View.OnKeyList
 
 			// Start out with default sections
 			val homesections = userSettingPreferences.activeHomesections
+            val libraries = userViewsRepository.views.first()
+            val previews = libraries.map { folder ->
+                val items = try {
+                    api.itemsApi.getItems(GetItemsRequest(parentId = folder.id, limit = 15,
+                        fields = ItemRepository.browseFields, imageTypeLimit = 1, enableTotalRecordCount = false)).content.items
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { emptyList() }
+                folder to items
+            }
+            val discover = if (StarrClient.hasConnection(requireContext(), sessions.currentSession.value)) {
+                try { StarrDiscover.page(requireContext(), "best", 0, null).films.take(15) }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { emptyList() }
+            } else null
 
 			// Make sure the rows are empty
 			val rows = mutableListOf<HomeFragmentRow>()
@@ -113,11 +143,13 @@ class HomeRowsFragment : TouchRowsFragment(), AudioEventListener, View.OnKeyList
 			if (!isActive) return@launch
 
 			// Actually add the sections
-			for (section in homesections) when (section) {
-				HomeSectionType.LATEST_MEDIA -> rows.add(helper.loadRecentlyAdded(userViewsRepository.views.first()))
-				HomeSectionType.LIBRARY_TILES_SMALL -> rows.add(HomeFragmentViewsRow(small = false))
-				HomeSectionType.LIBRARY_BUTTONS -> rows.add(HomeFragmentViewsRow(small = true))
-				HomeSectionType.RESUME -> rows.add(helper.loadResumeVideo())
+			rows.add(helper.loadResumeVideo())
+            rows.add(helper.loadRecentlyAdded(libraries))
+            for (section in homesections) when (section) {
+				HomeSectionType.LATEST_MEDIA -> Unit
+				HomeSectionType.LIBRARY_TILES_SMALL -> Unit
+				HomeSectionType.LIBRARY_BUTTONS -> Unit
+				HomeSectionType.RESUME -> Unit
 				HomeSectionType.RESUME_AUDIO -> rows.add(helper.loadResumeAudio())
 				HomeSectionType.RESUME_BOOK -> Unit // Books are not (yet) supported
 				HomeSectionType.ACTIVE_RECORDINGS -> rows.add(helper.loadLatestLiveTvRecordings())
@@ -137,7 +169,19 @@ class HomeRowsFragment : TouchRowsFragment(), AudioEventListener, View.OnKeyList
 				// Add rows in order
 				notificationsRow.addToRowsAdapter(requireContext(), cardPresenter, adapter as MutableObjectAdapter<Row>)
 				nowPlaying.addToRowsAdapter(requireContext(), cardPresenter, adapter as MutableObjectAdapter<Row>)
-				for (row in rows) row.addToRowsAdapter(requireContext(), cardPresenter, adapter as MutableObjectAdapter<Row>)
+				for ((folder, items) in previews) {
+                    val cards = MutableObjectAdapter<Any>(CardPresenter(true, 150))
+                    items.take(15).forEach { cards.add(BaseItemDtoBaseRowItem(it)) }
+                    cards.add(HomePreviewItem.more(folder))
+                    (adapter as MutableObjectAdapter<Row>).add(ListRow(androidx.leanback.widget.HeaderItem(folder.name.orEmpty()), cards))
+                }
+                if (discover != null) {
+                    val cards = MutableObjectAdapter<Any>(CardPresenter(true, 150))
+                    discover.forEach { cards.add(HomePreviewItem.discovery(it)) }
+                    cards.add(HomePreviewItem.more(null))
+                    (adapter as MutableObjectAdapter<Row>).add(ListRow(androidx.leanback.widget.HeaderItem("Discover"), cards))
+                }
+                for (row in rows) row.addToRowsAdapter(requireContext(), cardPresenter, adapter as MutableObjectAdapter<Row>)
 
 				// Wire up Live TV sibling rows so the On Now row removes the buttons row when empty
 				@Suppress("UNCHECKED_CAST")
@@ -229,7 +273,7 @@ class HomeRowsFragment : TouchRowsFragment(), AudioEventListener, View.OnKeyList
 
 		//React to deletion
 		if (currentRow != null && currentItem != null && currentItem?.baseItem != null && currentItem!!.baseItem!!.id == dataRefreshService.lastDeletedItemId) {
-			(currentRow!!.adapter as ItemRowAdapter).remove(currentItem)
+			(currentRow!!.adapter as? MutableObjectAdapter<Any>)?.remove(currentItem)
 			currentItem = null
 			dataRefreshService.lastDeletedItemId = null
 		}
@@ -296,7 +340,21 @@ class HomeRowsFragment : TouchRowsFragment(), AudioEventListener, View.OnKeyList
 				}
 			}
 
-			if (item !is BaseRowItem) return
+			if (item is HomePreviewItem) {
+                if (item.film != null) navigationRepository.navigate(Destinations.starrDetails(item.film.json))
+                else if (item.folder != null) lifecycleScope.launch {
+                    val folder = item.folder
+                    val visible = folder.displayPreferencesId?.let {
+                        try { libraryPreferences.loadLibraryPreferences(it)[LibraryPreferences.showInTabBar] }
+                        catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { true }
+                    } ?: true
+                    navigationRepository.navigate(if (visible) Destinations.libraryTab(folder.id.toString()) else ItemLauncherHelper.getUserViewDestination(folder), replace = visible)
+                }
+                else navigationRepository.navigate(Destinations.starrDiscover, replace = true)
+                return
+            }
+            if (item !is BaseRowItem) return
 			if (row !is ListRow) return
 			@Suppress("UNCHECKED_CAST")
 			itemLauncher.launch(item, row.adapter as MutableObjectAdapter<Any>, requireContext())
@@ -310,7 +368,7 @@ class HomeRowsFragment : TouchRowsFragment(), AudioEventListener, View.OnKeyList
 			rowViewHolder: RowPresenter.ViewHolder?,
 			row: Row?,
 		) {
-			if (item !is BaseRowItem) {
+			if (item !is BaseRowItem || item is HomePreviewItem) {
 				currentItem = null
 				//fill in default background
 				backgroundService.clearBackgrounds()
@@ -325,4 +383,19 @@ class HomeRowsFragment : TouchRowsFragment(), AudioEventListener, View.OnKeyList
 			}
 		}
 	}
+}
+
+
+/** Home-only cards retain the native Leanback presenter and navigation. */
+class HomePreviewItem private constructor(
+    item: BaseItemDto,
+    val film: org.jellyfin.androidtv.integration.starr.StarrFilm?,
+    val folder: BaseItemDto?,
+) : BaseItemDtoBaseRowItem(item) {
+    companion object {
+        fun discovery(film: org.jellyfin.androidtv.integration.starr.StarrFilm) = HomePreviewItem(film.toItem(), film, null)
+        fun more(folder: BaseItemDto?) = HomePreviewItem(
+            BaseItemDto(id = UUID.nameUUIDFromBytes(("home-more:" + (folder?.id ?: "discover")).toByteArray()),
+                name = "More", type = BaseItemKind.MOVIE, primaryImageAspectRatio = 2.0 / 3.0), null, folder)
+    }
 }

@@ -37,6 +37,7 @@ object Destinations {
 	// General
 	val home = fragmentDestination<HomeFragment>()
 	val films = fragmentDestination<FilmsFragment>()
+	fun libraryTab(id: String) = fragmentDestination<FilmsFragment> { putString("libraryId", id) }
 	val starrDiscover = fragmentDestination<StarrDiscoverFragment>()
 	fun starrDownloads(movieId: Long = 0, hash: String? = null) = fragmentDestination<StarrDownloadsFragment> {
 		putLong("movieId", movieId)

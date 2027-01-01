@@ -17,6 +17,7 @@ import org.jellyfin.androidtv.ui.base.Text
 import org.jellyfin.androidtv.ui.base.button.Button
 import org.jellyfin.androidtv.ui.navigation.Destinations
 import org.jellyfin.androidtv.ui.shared.toolbar.MainTabPage
+import org.jellyfin.androidtv.ui.shared.toolbar.libraryTabTitle
 import org.jellyfin.androidtv.ui.shared.toolbar.MainToolbarActiveButton
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.CollectionType
@@ -31,21 +32,30 @@ class FilmsFragment : Fragment() {
         var retry by remember { mutableIntStateOf(0) }
         LaunchedEffect(retry) {
             try {
-                movieLibrary = userViews.views.first().firstOrNull { it.collectionType == CollectionType.MOVIES }
+                val id = arguments?.getString("libraryId")
+                movieLibrary = userViews.views.first().firstOrNull { if (id != null) it.id.toString() == id else it.collectionType == CollectionType.MOVIES }
                 error = movieLibrary == null
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { error = true }
         }
-        MainTabPage(MainToolbarActiveButton.Films) {
+        val active = movieLibrary?.let { MainToolbarActiveButton.Library(it.id.toString(), libraryTabTitle(it.name, it.collectionType)) }
+            ?: MainToolbarActiveButton.Films
+        MainTabPage(active) {
             val folder = movieLibrary
             if (folder != null) {
                 val args = remember(folder) { Destinations.libraryBrowser(folder).arguments.apply { putBoolean("MainFilmsTab", true) } }
-                AndroidFragment<BrowseGridFragment>(modifier = Modifier.fillMaxSize(), arguments = args,
-                    maxLifecycle = Lifecycle.State.RESUMED)
+                if (userViews.allowGridView(folder.collectionType)) {
+                    AndroidFragment<BrowseGridFragment>(modifier = Modifier.fillMaxSize(), arguments = args,
+                        maxLifecycle = Lifecycle.State.RESUMED)
+                } else {
+                    val smartArgs = remember(folder) { Destinations.librarySmartScreen(folder).arguments }
+                    AndroidFragment<BrowseViewFragment>(modifier = Modifier.fillMaxSize(), arguments = smartArgs,
+                        maxLifecycle = Lifecycle.State.RESUMED)
+                }
             } else if (error) {
-                Text("No Movies library found.")
+                Text("Library unavailable.")
                 Button(onClick = { error = false; retry++ }) { Text("Retry") }
-            } else Text("Loading films…")
+            } else Text("Loading library…")
         }
     }
 }

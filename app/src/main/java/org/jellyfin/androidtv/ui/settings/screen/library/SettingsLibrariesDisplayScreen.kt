@@ -37,6 +37,15 @@ fun SettingsLibrariesDisplayScreen(itemId: UUID, displayPreferencesId: String) {
 			)
 		}
 
+        item {
+            var showInTabBar by rememberPreference(libraryPreferences, LibraryPreferences.showInTabBar)
+            ListButton(
+                headingContent = { Text("Show in tab bar") },
+                trailingContent = { Checkbox(checked = showInTabBar) },
+                onClick = { showInTabBar = !showInTabBar; LibraryPreferences.tabRevision.value++ },
+                modifier = Modifier.focusKey("show_in_tab_bar")
+            )
+        }
 		item {
 			var posterSize by rememberPreference(libraryPreferences, LibraryPreferences.posterSize)
 

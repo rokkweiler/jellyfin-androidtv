@@ -2,6 +2,8 @@ package org.jellyfin.androidtv.ui.shared.toolbar
 
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.sizeIn
@@ -50,15 +52,15 @@ import org.jellyfin.sdk.api.client.ApiClient
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinActivityViewModel
 
-enum class MainToolbarActiveButton {
-	User,
-	Home,
-	Films,
-	Discover,
-	Downloads,
-	Search,
-
-	None,
+sealed interface MainToolbarActiveButton {
+    data object User : MainToolbarActiveButton
+    data object Home : MainToolbarActiveButton
+    data object Films : MainToolbarActiveButton
+    data class Library(val id: String, val title: String) : MainToolbarActiveButton
+    data object Discover : MainToolbarActiveButton
+    data object Downloads : MainToolbarActiveButton
+    data object Search : MainToolbarActiveButton
+    data object None : MainToolbarActiveButton
 }
 
 @Composable
@@ -141,16 +143,21 @@ private fun MainToolbar(
 			}
 		},
         center = {
-            val tabs = listOf(
-                Triple(MainToolbarActiveButton.Home, stringResource(R.string.lbl_home), R.drawable.ic_house),
-                Triple(MainToolbarActiveButton.Films, "Films", R.drawable.ic_movie),
-            ) + (if (showDiscover) listOf(
-                Triple(MainToolbarActiveButton.Discover, "Discover", R.drawable.ic_starr_sparkles),
-                Triple(MainToolbarActiveButton.Downloads, "Downloads", R.drawable.ic_starr_download),
-            ) else emptyList()) + listOf(
-                Triple(MainToolbarActiveButton.Search, stringResource(R.string.lbl_search), R.drawable.ic_search),
-            )
-            ToolbarButtons(modifier = Modifier.focusRequester(focusRequester), spacing = if (handheld) 3.dp else 8.dp) {
+            val libraries = rememberLibraryTabs()
+            val tabList = tabState?.tabs ?: (listOf(MainToolbarActiveButton.Home) + libraries +
+                (if (showDiscover) listOf(MainToolbarActiveButton.Discover, MainToolbarActiveButton.Downloads) else emptyList()) +
+                MainToolbarActiveButton.Search)
+            val tabs = tabList.map { tab ->
+                when (tab) {
+                    MainToolbarActiveButton.Home -> Triple(tab, stringResource(R.string.lbl_home), R.drawable.ic_house)
+                    is MainToolbarActiveButton.Library -> Triple(tab, tab.title, R.drawable.ic_movie)
+                    MainToolbarActiveButton.Films -> Triple(tab, "Films", R.drawable.ic_movie)
+                    MainToolbarActiveButton.Discover -> Triple(tab, "Discover", R.drawable.ic_starr_sparkles)
+                    MainToolbarActiveButton.Downloads -> Triple(tab, "Downloads", R.drawable.ic_starr_download)
+                    else -> Triple(tab, stringResource(R.string.lbl_search), R.drawable.ic_search)
+                }
+            }
+            ToolbarButtons(modifier = Modifier.horizontalScroll(rememberScrollState()).focusRequester(focusRequester), spacing = if (handheld) 3.dp else 4.dp) {
                 tabs.forEach { (tab, title, icon) ->
                     val active = tab == activeButton
                     val modifier = if (active && tabState != null)

@@ -328,7 +328,13 @@ private fun CardViewHolderContent(
 	val card = @Composable {
 		ItemCard(
 			image = {
-				if (image != null) {
+				if (item is org.jellyfin.androidtv.ui.home.HomePreviewItem && item.film == null) {
+                    Text("More  ›", modifier = Modifier.align(Alignment.Center), textAlign = TextAlign.Center)
+                } else if (item is org.jellyfin.androidtv.ui.home.HomePreviewItem && item.film?.posterUrl != null) {
+                    coil3.compose.AsyncImage(model = item.film.posterUrl, imageLoader = koinInject<coil3.ImageLoader>(),
+                        contentDescription = item.film.title, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize())
+                } else if (image != null) {
 					val api = koinInject<ApiClient>()
 					AsyncImage(
 						url = image.getUrl(

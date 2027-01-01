@@ -82,3 +82,83 @@ fun bindStarrQueueButton(fragment: Fragment, film: StarrFilm, button: TextUnderB
         catch (_: Exception) { /* Older Starr or unavailable queue: keep the existing action. */ }
     }
 }
+
+
+/** Resolve the manager record from the provider ID, not the display title or a filesystem path. */
+fun showManagedLibraryDelete(fragment: Fragment, item: org.jellyfin.sdk.model.api.BaseItemDto): Boolean {
+    val sessions = org.koin.core.context.GlobalContext.get().get<org.jellyfin.androidtv.auth.repository.SessionRepository>()
+    if (!org.jellyfin.androidtv.integration.starr.StarrClient.hasConnection(fragment.requireContext(), sessions.currentSession.value)) return false
+    val kind = when (item.type) {
+        org.jellyfin.sdk.model.api.BaseItemKind.MOVIE -> "radarr"
+        org.jellyfin.sdk.model.api.BaseItemKind.SERIES -> "sonarr"
+        else -> return false
+    }
+    val provider = item.providerIds?.entries?.firstOrNull { it.key.equals(if (kind == "radarr") "Tmdb" else "Tvdb", true) }?.value
+    if (provider.isNullOrBlank()) {
+        Toast.makeText(fragment.requireContext(), "No verified manager ID for this item.", Toast.LENGTH_LONG).show()
+        return true
+    }
+    val context = fragment.requireContext()
+    fragment.viewLifecycleOwner.lifecycleScope.launch {
+        try {
+            val choices = org.jellyfin.androidtv.integration.starr.StarrDownloads.libraryDeletePlan(context, kind, provider)
+            val manager = if (kind == "radarr") "Radarr" else "Sonarr"
+            val labels = choices.map { if (it.action == "library-files") "Delete film file" else "Remove from $manager + delete files" }.toTypedArray()
+            android.app.AlertDialog.Builder(context).setTitle(item.name.orEmpty()).setItems(labels) { _, index ->
+                val choice = choices[index]
+                val message = if (choice.action == "library-files") "Permanently delete the imported film file?"
+                    else if (kind == "sonarr") "Remove the entire series from Sonarr and permanently delete all its library files?"
+                    else "Remove the film from Radarr and permanently delete its library files?"
+                android.app.AlertDialog.Builder(context).setTitle("Confirm deletion").setMessage(message)
+                    .setNegativeButton("Cancel", null).setPositiveButton("Delete") { _, _ ->
+                        fragment.viewLifecycleOwner.lifecycleScope.launch {
+                            try {
+                                org.jellyfin.androidtv.integration.starr.StarrDownloads.deleteLibrary(context, choice.token)
+                                Toast.makeText(context, "Deleted via $manager. Jellyfin will update after scanning.", Toast.LENGTH_LONG).show()
+                                fragment.activity?.onBackPressedDispatcher?.onBackPressed()
+                            } catch (e: CancellationException) { throw e }
+                            catch (_: Exception) { Toast.makeText(context, "Deletion not confirmed. Check Starr before retrying.", Toast.LENGTH_LONG).show() }
+                        }
+                    }.show()
+            }.setNegativeButton("Cancel", null).show()
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { Toast.makeText(context, "No verified deletion choice. Check Starr permissions and manager connection.", Toast.LENGTH_LONG).show() }
+    }
+    return true
+}
+
+fun showStarrTrailers(fragment: Fragment, film: StarrFilm) {
+    fragment.viewLifecycleOwner.lifecycleScope.launch {
+        val context = fragment.requireContext()
+        try {
+            val response = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                org.jellyfin.androidtv.integration.starr.StarrClient.request(StarrDiscover.connection(context),
+                    "/movies/${film.id}/trailers", timeout = 30000)
+            }
+            val array = response.getJSONArray("trailers")
+            val options = (0 until array.length()).mapNotNull { i ->
+                val row = array.getJSONObject(i)
+                val key = row.optString("key")
+                val url = when {
+                    row.optString("site") == "YouTube" && key.matches(Regex("[A-Za-z0-9_-]{11}")) -> "https://www.youtube.com/watch?v=$key"
+                    row.optString("site") == "Vimeo" && key.matches(Regex("[0-9]{1,15}")) -> "https://vimeo.com/$key"
+                    else -> null
+                }
+                url?.let { row.optString("name", "Trailer") to it }
+            }
+            if (options.isEmpty()) Toast.makeText(context, "No trailers available.", Toast.LENGTH_SHORT).show()
+            else android.app.AlertDialog.Builder(context).setTitle("Trailers")
+                .setItems(options.map { it.first }.toTypedArray()) { _, i ->
+                    try { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(options[i].second))) }
+                    catch (_: Exception) { Toast.makeText(context, "No app available to play this trailer.", Toast.LENGTH_LONG).show() }
+                }.setNegativeButton("Cancel", null).show()
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { Toast.makeText(context, "Trailers unavailable just now.", Toast.LENGTH_SHORT).show() }
+    }
+}
+
+fun canManageLibraryDelete(fragment: Fragment, item: org.jellyfin.sdk.model.api.BaseItemDto): Boolean {
+    if (item.type !in setOf(org.jellyfin.sdk.model.api.BaseItemKind.MOVIE, org.jellyfin.sdk.model.api.BaseItemKind.SERIES)) return false
+    val sessions = org.koin.core.context.GlobalContext.get().get<org.jellyfin.androidtv.auth.repository.SessionRepository>()
+    return org.jellyfin.androidtv.integration.starr.StarrClient.hasConnection(fragment.requireContext(), sessions.currentSession.value)
+}

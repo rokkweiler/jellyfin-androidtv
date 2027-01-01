@@ -17,6 +17,12 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import org.jellyfin.androidtv.auth.repository.SessionRepository
+import org.jellyfin.androidtv.data.repository.UserViewsRepository
+import org.jellyfin.androidtv.preference.LibraryPreferences
+import org.jellyfin.androidtv.preference.PreferencesRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
+import org.jellyfin.sdk.model.api.CollectionType
 import org.jellyfin.androidtv.integration.starr.StarrClient
 import org.jellyfin.androidtv.ui.browsing.MainActivity
 import org.jellyfin.androidtv.ui.navigation.Destinations
@@ -26,6 +32,7 @@ import org.koin.compose.koinInject
 
 internal fun MainToolbarActiveButton.destination() = when (this) {
     MainToolbarActiveButton.Films -> Destinations.films
+    is MainToolbarActiveButton.Library -> Destinations.libraryTab(id)
     MainToolbarActiveButton.Discover -> Destinations.starrDiscover
     MainToolbarActiveButton.Downloads -> Destinations.starrDownloads()
     MainToolbarActiveButton.Search -> Destinations.search()
@@ -46,11 +53,36 @@ internal class MainTabState(val active: MainToolbarActiveButton, private val nav
     }
 
     fun shift(direction: Int): Boolean {
-        val index = tabs.indexOf(active)
+        val index = tabs.indexOfFirst { it == active || (it is MainToolbarActiveButton.Library && active is MainToolbarActiveButton.Library && it.id == active.id) }
         if (index < 0) return false
         return tabs.getOrNull(index + direction)?.let { open(it) } ?: false
     }
 }
+
+@Composable
+internal fun rememberLibraryTabs(): List<MainToolbarActiveButton.Library> {
+    val session by koinInject<SessionRepository>().currentSession.collectAsState()
+    val views = koinInject<UserViewsRepository>()
+    val preferences = koinInject<PreferencesRepository>()
+    val revision by LibraryPreferences.tabRevision.collectAsState()
+    var tabs by remember(session) { mutableStateOf<List<MainToolbarActiveButton.Library>>(emptyList()) }
+    LaunchedEffect(session, revision) {
+        try {
+            tabs = views.views.first().filter { folder ->
+                folder.displayPreferencesId?.let { id ->
+                    try { preferences.loadLibraryPreferences(id)[LibraryPreferences.showInTabBar] }
+                    catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { true }
+                } ?: true
+            }.map { folder -> MainToolbarActiveButton.Library(folder.id.toString(), libraryTabTitle(folder.name, folder.collectionType)) }
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { /* Keep the last known tabs. */ }
+    }
+    return tabs
+}
+
+internal fun libraryTabTitle(name: String?, type: CollectionType?): String =
+    if (type == CollectionType.MOVIES && name.equals("Movies", true)) "Films" else name.orEmpty().ifBlank { "Library" }
 
 internal val LocalMainTabState = staticCompositionLocalOf<MainTabState?> { null }
 
@@ -63,7 +95,8 @@ fun MainTabPage(active: MainToolbarActiveButton, content: @Composable ColumnScop
     val revision by StarrClient.revision.collectAsState()
     val showStarr = remember(context, session, revision) { StarrClient.hasConnection(context, session) }
     val state = remember(active, navigation) { MainTabState(active, navigation) }
-    state.tabs = listOf(MainToolbarActiveButton.Home, MainToolbarActiveButton.Films) +
+    val libraries = rememberLibraryTabs()
+    state.tabs = listOf(MainToolbarActiveButton.Home) + libraries +
         (if (showStarr) listOf(MainToolbarActiveButton.Discover, MainToolbarActiveButton.Downloads) else emptyList()) +
         MainToolbarActiveButton.Search
     val focusManager = LocalFocusManager.current

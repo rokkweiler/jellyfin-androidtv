@@ -18,7 +18,9 @@ class LibraryPreferences(
 	api = api,
 ) {
 	companion object {
-		val posterSize = enumPreference("PosterSize", PosterSize.MED)
+		val tabRevision = kotlinx.coroutines.flow.MutableStateFlow(0)
+        val showInTabBar = booleanPreference("ShowInTabBar", true)
+        val posterSize = enumPreference("PosterSize", PosterSize.MED)
 		val imageType = enumPreference("ImageType", ImageType.POSTER)
 		val gridDirection = enumPreference("GridDirection", GridDirection.HORIZONTAL)
 		val enableSmartScreen = booleanPreference("SmartScreen", false)

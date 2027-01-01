@@ -8,7 +8,9 @@ import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.ui.base.Icon
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -74,6 +76,7 @@ class StarrDownloadsFragment : Fragment() {
         var actionError by remember { mutableStateOf<String?>(null) }
         var pending by remember { mutableStateOf<String?>(null) }
         var flipped by rememberSaveable { mutableStateOf<String?>(null) }
+        val selectedVariants = remember { mutableStateMapOf<String, String>() }
         var targetShown by rememberSaveable { mutableStateOf(false) }
         val imageLoader = org.koin.compose.koinInject<coil3.ImageLoader>()
         val targetId = arguments?.getLong("movieId") ?: 0
@@ -85,11 +88,14 @@ class StarrDownloadsFragment : Fragment() {
                     queue = stableQueue(queue, StarrDownloads.snapshot(context))
                     error = null
                     if (!targetShown) {
-                        val target = queue?.items?.indexOfFirst {
+                        val groups = downloadGroups(queue?.items.orEmpty())
+                        val target = groups.indexOfFirst { group -> group.any {
                             it.hash == targetHash || (targetId > 0 && it.film?.id == targetId)
-                        } ?: -1
+                        } }
                         if (target >= 0) {
-                            flipped = queue?.items?.get(target)?.hash
+                            val group = groups[target]
+                            flipped = group.first().groupKey()
+                            targetHash?.let { hash -> if (group.any { it.hash == hash }) selectedVariants[group.first().groupKey()] = hash }
                             grid.scrollToItem(target)
                             targetShown = true
                         }
@@ -103,12 +109,14 @@ class StarrDownloadsFragment : Fragment() {
         }
 
         MainTabPage(MainToolbarActiveButton.Downloads) {
+            BackHandler(enabled = flipped != null) { flipped = null }
             Column(Modifier.fillMaxSize().padding(horizontal = if (handheld) 8.dp else 24.dp)) {
                 val data = queue
+                val groups = downloadGroups(data?.items.orEmpty())
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("${formatBytes(data?.speed)}/s", color = Color.White, fontSize = if (handheld) 15.sp else 20.sp)
                     Text("${formatBytes(data?.free)} free", color = Color.White, fontSize = if (handheld) 15.sp else 20.sp)
-                    Text(data?.let { "${it.count} downloads" } ?: "Downloads", color = Color.White,
+                    Text(data?.let { "${groups.size} films · ${it.count} downloads" } ?: "Downloads", color = Color.White,
                         fontSize = if (handheld) 15.sp else 20.sp)
                 }
                 error?.let { Text(if (data == null) it else "Updates unavailable • last known progress", color = Color.White) }
@@ -123,17 +131,22 @@ class StarrDownloadsFragment : Fragment() {
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = PaddingValues(top = 6.dp, bottom = 12.dp),
                 ) {
-                    items(data?.items.orEmpty(), key = { it.hash }) { item ->
+                    items(groups, key = { it.first().groupKey() }, span = { group ->
+                        GridItemSpan(if (flipped == group.first().groupKey()) minOf(2, maxLineSpan) else 1)
+                    }) { group ->
+                        val main = group.first()
+                        val key = main.groupKey()
+                        val item = if (flipped == key) group.firstOrNull { it.hash == selectedVariants[key] } ?: main else main
                         DownloadPoster(
                             item = item,
                             imageLoader = imageLoader,
-                            flipped = flipped == item.hash,
-                            onFlip = { flipped = if (flipped == item.hash) null else item.hash },
-                            onOpen = {
-                                if (flipped == item.hash || item.film == null) {
-                                    flipped = if (flipped == item.hash) null else item.hash
-                                } else navigation.navigate(Destinations.starrDetails(item.film.json))
-                            },
+                            flipped = flipped == key,
+                            variants = group,
+                            current = main,
+                            onVariant = { selectedVariants[key] = it.hash },
+                            onFlip = { flipped = if (flipped == key) null else key },
+                            onOpen = { flipped = if (flipped == key) null else key },
+                            onInfo = { group.firstNotNullOfOrNull { it.film }?.let { navigation.navigate(Destinations.starrDetails(it.json)) } },
                             enabled = data?.controls == true && error == null && pending == null,
                             busy = pending == item.hash,
                             onDelete = {
@@ -212,8 +225,12 @@ private fun DownloadPoster(
     item: StarrDownload,
     imageLoader: coil3.ImageLoader,
     flipped: Boolean,
+    variants: List<StarrDownload>,
+    current: StarrDownload,
+    onVariant: (StarrDownload) -> Unit,
     onFlip: () -> Unit,
     onOpen: () -> Unit,
+    onInfo: () -> Unit,
     enabled: Boolean,
     busy: Boolean,
     onPower: () -> Unit,
@@ -222,7 +239,7 @@ private fun DownloadPoster(
     val shape = RoundedCornerShape(7.dp)
     var focused by remember { mutableStateOf(false) }
     var okDown by remember { mutableStateOf(false) }
-    var deleteSelected by remember(flipped) { mutableStateOf(false) }
+    var selectedAction by remember(flipped) { mutableIntStateOf(0) }
     val statusColor = when {
         item.paused || item.status.lowercase() in setOf("stopped", "error", "replaced") -> Color(0xFFE5757D)
         item.status.lowercase() in setOf("waiting", "queued", "deferred", "busy") -> Color(0xFFFFB366)
@@ -233,87 +250,125 @@ private fun DownloadPoster(
         Color(0xFFFFB366) -> Color(0xFF74471D)
         else -> Color(0xFF41305E)
     }
-    val angle by animateFloatAsState(if (flipped) 180f else 0f, tween(300), label = "posterFlip")
-    Column {
-        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)
-            .onFocusChanged { focused = it.hasFocus; if (!focused) okDown = false }
-            .onPreviewKeyEvent { event ->
-                val key = event.nativeKeyEvent
-                if (flipped && key.action == KeyEvent.ACTION_DOWN && key.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && !deleteSelected) {
-                    deleteSelected = true; true
-                } else if (flipped && key.action == KeyEvent.ACTION_DOWN && key.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && deleteSelected) {
-                    deleteSelected = false; true
-                } else if (key.keyCode !in setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)) false
-                else {
-                    if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) okDown = true
-                    if (key.action == KeyEvent.ACTION_UP) {
-                        val activate = okDown && !key.isCanceled
-                        okDown = false
-                        if (activate) {
-                            if (key.eventTime - key.downTime >= 450L) onFlip()
-                            else if (flipped && deleteSelected && !busy) onDelete()
-                            else if (flipped && enabled) onPower()
-                            else if (!flipped) onOpen()
-                        }
+    val actions = (if (variants.any { it.film != null }) listOf("Info") else emptyList()) +
+        (if (variants.size > 1) listOf("Copies") else emptyList()) + listOf(if (item.paused) "Start" else "Stop", "Delete")
+    fun chooseCopy() {
+        val index = variants.indexOfFirst { it.hash == item.hash }.coerceAtLeast(0)
+        onVariant(variants[(index + 1) % variants.size])
+    }
+    fun activate() {
+        if (!flipped) onOpen()
+        else when (actions.getOrNull(selectedAction)) {
+            "Info" -> onInfo()
+            "Copies" -> chooseCopy()
+            "Delete" -> if (!busy) onDelete()
+            else -> if (enabled) onPower()
+        }
+    }
+    val reveal by animateFloatAsState(if (flipped) 1f else 0f, tween(220), label = "downloadDetails")
+    Column(Modifier
+        .onFocusChanged { focused = it.hasFocus; if (!focused) okDown = false }
+        .onPreviewKeyEvent { event ->
+            val key = event.nativeKeyEvent
+            if (flipped && key.action == KeyEvent.ACTION_DOWN &&
+                key.keyCode in setOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)) {
+                val next = selectedAction + if (key.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1
+                if (next in actions.indices) { selectedAction = next; true } else false
+            } else if (key.keyCode !in setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)) false
+            else {
+                if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) okDown = true
+                if (key.action == KeyEvent.ACTION_UP) {
+                    val press = okDown && !key.isCanceled
+                    okDown = false
+                    if (press) {
+                        if (key.eventTime - key.downTime >= 450L) onFlip() else activate()
                     }
-                    true
                 }
+                true
             }
-            .border(2.dp, if (focused) Color.White else Color.Transparent, shape)
-            .combinedClickable(onClick = onOpen, onLongClick = onFlip)
-            .graphicsLayer { rotationY = angle; cameraDistance = 12f * density }
-            .clip(shape).background(Color(0xFF25282D))) {
-            if (angle < 90f) {
-                Text(item.title, color = Color.White, modifier = Modifier.align(Alignment.Center).padding(8.dp),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                item.posterUrl?.let {
-                    coil3.compose.AsyncImage(model = it, imageLoader = imageLoader, contentDescription = item.title,
-                        contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                }
-            } else {
-                Column(Modifier.fillMaxSize().graphicsLayer { rotationY = 180f }.padding(7.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(item.title, color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(item.status.replaceFirstChar { it.uppercase() }, color = statusColor, fontSize = 10.sp,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${formatBytes(item.speed)}/s", color = Color.White, fontSize = 14.sp, maxLines = 1)
-                    Text("${formatBytes(item.size)}  ·  ${formatBytes(item.left)} left", color = Color.White.copy(alpha = .9f),
-                        fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (item.quality.isNotBlank()) Text(item.quality, color = Color.White,
-                        fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (item.eta != null) Text("ETA ${item.eta / 3600}h ${item.eta / 60 % 60}m",
-                        color = Color.White.copy(alpha = .8f), fontSize = 10.sp, maxLines = 1)
-                    Text(item.name, color = Color.White.copy(alpha = .65f), fontSize = 9.sp,
-                        modifier = Modifier.weight(1f), overflow = TextOverflow.Ellipsis)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Box(Modifier.weight(1f).height(28.dp)
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(if (enabled && focused && !deleteSelected) Color(0xFF6650A4) else Color(0xFF45454B))
-                            .focusProperties { canFocus = false }
-                            .clickable(enabled = enabled && flipped, onClick = onPower),
-                            contentAlignment = Alignment.Center) {
-                            Text(if (busy) "Working…" else if (item.paused) "Start" else "Stop",
-                                fontSize = 11.sp, color = Color.White)
-                        }
-                        Box(Modifier.size(28.dp).clip(RoundedCornerShape(5.dp))
-                            .background(if (focused && deleteSelected) Color(0xFF9C404A) else Color(0xFF45454B))
-                            .focusProperties { canFocus = false }
-                            .clickable(enabled = !busy && flipped, onClick = onDelete),
-                            contentAlignment = Alignment.Center) {
-                            Icon(ImageVector.vectorResource(R.drawable.ic_trash), contentDescription = "Delete download",
-                                modifier = Modifier.size(16.dp), tint = Color.White)
+        }
+        .border(2.dp, if (focused) Color.White else Color.Transparent, shape)
+        .combinedClickable(onClick = onOpen, onLongClick = onFlip)) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val sideBySide = flipped && maxWidth >= 210.dp
+            val posterWidth = if (sideBySide) (maxWidth - 8.dp) / 2 else maxWidth
+            Column {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.width(posterWidth).aspectRatio(2f / 3f).clip(shape).background(Color(0xFF25282D))) {
+                        Text(current.title, color = Color.White, modifier = Modifier.align(Alignment.Center).padding(8.dp),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        (current.posterUrl ?: variants.firstNotNullOfOrNull { it.posterUrl })?.let {
+                            coil3.compose.AsyncImage(model = it, imageLoader = imageLoader, contentDescription = item.title,
+                                contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                         }
                     }
+                    if (sideBySide) DownloadInfo(item, variants, actions, selectedAction, focused, enabled, busy, statusColor,
+                        Modifier.weight(1f).height(posterWidth * 1.5f).graphicsLayer { alpha = reveal },
+                        onInfo, ::chooseCopy, onPower, onDelete)
+                }
+                if (flipped && !sideBySide) DownloadInfo(item, variants, actions, selectedAction, focused, enabled, busy, statusColor,
+                    Modifier.fillMaxWidth().heightIn(min = 150.dp).graphicsLayer { alpha = reveal }, onInfo, ::chooseCopy, onPower, onDelete)
+                Row(Modifier.width(posterWidth).padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(trackColor)) {
+                        Box(Modifier.fillMaxWidth(item.progress).fillMaxHeight().background(statusColor))
+                    }
+                    Text("${(item.progress * 100).toInt()}%", color = statusColor, fontSize = 10.sp, modifier = Modifier.padding(start = 4.dp))
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(trackColor)) {
-                Box(Modifier.fillMaxWidth(item.progress).fillMaxHeight().background(statusColor))
-            }
-            Text("${(item.progress * 100).toInt()}%", color = statusColor, fontSize = 10.sp,
-                modifier = Modifier.padding(start = 4.dp))
+    }
+}
+
+@Composable
+private fun DownloadInfo(
+    item: StarrDownload, variants: List<StarrDownload>, actions: List<String>, selected: Int, focused: Boolean,
+    enabled: Boolean, busy: Boolean, statusColor: Color, modifier: Modifier,
+    onInfo: () -> Unit, onCopies: () -> Unit, onPower: () -> Unit, onDelete: () -> Unit,
+) {
+    Column(modifier.clip(RoundedCornerShape(7.dp)).background(Color(0xFF25282D)).padding(7.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(item.title, color = Color.White, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (variants.size > 1) {
+            Text(if (variants.first().hash == item.hash) "Current download" else "Earlier download ${variants.indexOfFirst { it.hash == item.hash }}",
+                color = Color.White, fontSize = 9.sp)
+            Text(variants.joinToString(" · ") { (if (it.hash == item.hash) "›" else "") +
+                "${(it.progress * 100).toInt()}% ${it.status}" }, color = Color.White.copy(alpha = .7f), fontSize = 9.sp, maxLines = 2)
         }
+        Text(item.status.replaceFirstChar { it.uppercase() }, color = statusColor, fontSize = 10.sp)
+        Text("${formatBytes(item.speed)}/s", color = Color.White, fontSize = 14.sp)
+        Text("${formatBytes(item.size)} · ${formatBytes(item.left)} left", color = Color.White, fontSize = 10.sp)
+        if (item.quality.isNotBlank()) Text(item.quality, color = Color.White, fontSize = 10.sp)
+        if (item.eta != null) Text("ETA ${item.eta / 3600}h ${item.eta / 60 % 60}m", color = Color.White, fontSize = 10.sp)
+        Text(item.name, color = Color.White.copy(alpha = .65f), fontSize = 9.sp, modifier = Modifier.weight(1f), overflow = TextOverflow.Ellipsis)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            actions.forEachIndexed { index, action ->
+                val allowed = !busy && (action == "Info" || action == "Delete" || action == "Copies" || enabled)
+                Box(Modifier.weight(1f).height(29.dp).clip(RoundedCornerShape(5.dp))
+                    .background(if (focused && selected == index) Color(0xFF6650A4) else Color(0xFF45454B))
+                    .focusProperties { canFocus = false }.clickable(enabled = allowed) {
+                        when (action) { "Info" -> onInfo(); "Copies" -> onCopies(); "Delete" -> onDelete(); else -> onPower() }
+                    }, contentAlignment = Alignment.Center) {
+                    if (action == "Delete") Icon(ImageVector.vectorResource(R.drawable.ic_trash), contentDescription = "Delete download",
+                        modifier = Modifier.size(16.dp), tint = Color.White)
+                    else Text(action, fontSize = 10.sp, color = Color.White)
+                }
+            }
+        }
+    }
+}
+
+private fun StarrDownload.groupKey() = film?.id?.let { "film:$it" } ?: group
+
+private fun downloadGroups(items: List<StarrDownload>): List<List<StarrDownload>> {
+    // Starr's exact replacement grouping also covers records without a poster.
+    val byGroup = items.groupBy { it.group }
+    val linked = byGroup.values.flatMap { members ->
+        val id = members.mapNotNull { it.film?.id }.distinct().singleOrNull()
+        members.map { (id?.let { "film:$it" } ?: it.groupKey()) to it }
+    }
+    return linked.groupBy({ it.first }, { it.second }).values.map { group ->
+        group.sortedWith(compareByDescending<StarrDownload> { it.status != "replaced" }
+            .thenByDescending { it.hash == it.group }.thenByDescending { it.progress })
     }
 }
 

@@ -7,6 +7,7 @@ import org.json.JSONObject
 
 class StarrDownload(row: JSONObject) {
     val hash = row.getString("hash")
+    val group = row.optString("group", hash)
     val title = row.optString("title")
     val name = row.optString("name")
     val film = row.optJSONObject("film")?.let { StarrFilm(it.toString()) }
@@ -30,6 +31,22 @@ data class StarrDownloadQueue(val items: List<StarrDownload>, val speed: Long?, 
 data class StarrDeleteChoice(val token: String, val action: String, val manager: String, val count: Int)
 
 object StarrDownloads {
+    suspend fun libraryDeletePlan(context: Context, manager: String, provider: String): List<StarrDeleteChoice> = withContext(Dispatchers.IO) {
+        val data = StarrClient.request(StarrDiscover.connection(context), "/library/delete-plan",
+            body = mapOf("manager" to manager, "provider" to provider), timeout = 60000)
+        val options = data.getJSONArray("options")
+        (0 until options.length()).map { index ->
+            val option = options.getJSONObject(index)
+            StarrDeleteChoice(option.getString("token"), option.getString("action"), option.optString("manager"), option.optInt("count", 1))
+        }
+    }
+    suspend fun deleteLibrary(context: Context, token: String) = withContext(Dispatchers.IO) {
+        val data = StarrClient.request(StarrDiscover.connection(context), "/library/delete",
+            body = mapOf("token" to token), timeout = 120000)
+        check(data.optBoolean("ok"))
+        StarrDiscover.clearCache()
+    }
+
     suspend fun deletePlan(context: Context, hash: String): List<StarrDeleteChoice> = withContext(Dispatchers.IO) {
         require(hash.matches(Regex("[0-9a-f]{40}|[0-9a-f]{64}")))
         val data = StarrClient.request(StarrDiscover.connection(context), "/queue/delete-plan",
