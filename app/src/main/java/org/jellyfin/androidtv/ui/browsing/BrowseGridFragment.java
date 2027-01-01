@@ -149,7 +149,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
         // top + bottom in dp, elements scale with density so adjust accordingly
         mGridHeight = Math.round(display.heightPixels / getResources().getDisplayMetrics().density - 130.6f);
         mGridWidth = Math.round(display.widthPixels / getResources().getDisplayMetrics().density);
-        if (sharedToolbar()) mGridHeight = Math.max(100, mGridHeight - 32);
+        if (sharedToolbar()) mGridHeight = Math.max(100, Math.round(display.heightPixels / getResources().getDisplayMetrics().density - 104));
 
 
         mActivity = getActivity();
@@ -251,26 +251,70 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
             binding.clock.setVisibility(View.GONE);
             binding.npBug.setVisibility(View.GONE);
             binding.toolBar.setVisibility(View.GONE);
-            RelativeLayout.LayoutParams title = (RelativeLayout.LayoutParams) binding.title.getLayoutParams();
-            title.removeRule(RelativeLayout.START_OF);
-            title.setMarginStart(Utils.convertDpToPixel(requireContext(), handheld ? 10 : 24));
-            title.setMarginEnd(Utils.convertDpToPixel(requireContext(), handheld ? 10 : 24));
-            title.topMargin = 0;
+
+            // A single compact information strip on TV and wide landscape.
+            // On a narrow phone, keep two small rows so ratings can wrap.
+            int screenWidth = getResources().getConfiguration().screenWidthDp;
+            boolean wideHeader = !handheld || screenWidth >= 650;
+            int margin = Utils.convertDpToPixel(requireContext(), handheld ? 10 : 24);
+            int gap = Utils.convertDpToPixel(requireContext(), wideHeader ? 12 : 2);
+            android.widget.LinearLayout header = new android.widget.LinearLayout(requireContext());
+            header.setId(View.generateViewId());
+            header.setOrientation(wideHeader ? android.widget.LinearLayout.HORIZONTAL : android.widget.LinearLayout.VERTICAL);
+            header.setGravity(Gravity.CENTER_VERTICAL);
+            header.setClipChildren(true);
+            header.setClipToPadding(true);
+
+            // Reparent the existing views: metadata and live Starr binding remain
+            // unchanged, but now have a real reserved strip independent of the grid.
+            binding.getRoot().removeView(binding.title);
+            binding.getRoot().removeView(binding.infoRow);
             binding.title.setMinHeight(0);
-            binding.title.setLayoutParams(title);
-            RelativeLayout.LayoutParams info = (RelativeLayout.LayoutParams) binding.infoRow.getLayoutParams();
-            info.removeRule(RelativeLayout.START_OF);
-            info.topMargin = Utils.convertDpToPixel(requireContext(), 2);
+            binding.title.setTextSize(wideHeader ? 24 : 21);
+            binding.title.setSingleLine(true);
+            binding.title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            binding.title.setGravity(Gravity.CENTER_VERTICAL);
+            binding.title.setMaxWidth(wideHeader
+                    ? Utils.convertDpToPixel(requireContext(), Math.max(120, (screenWidth - 48) * 42 / 100))
+                    : Integer.MAX_VALUE);
+            android.widget.LinearLayout.LayoutParams titleParams = new android.widget.LinearLayout.LayoutParams(
+                    wideHeader ? ViewGroup.LayoutParams.WRAP_CONTENT : ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (wideHeader) titleParams.setMarginEnd(gap);
+            else titleParams.bottomMargin = gap;
+            header.addView(binding.title, titleParams);
+
             binding.infoRow.setMinimumHeight(0);
-            binding.infoRow.setLayoutParams(info);
-            rows.addRule(RelativeLayout.BELOW, R.id.infoRow);
-            rows.topMargin = Utils.convertDpToPixel(requireContext(), 3);
+            binding.infoRow.setGravity(Gravity.CENTER_VERTICAL);
+            android.widget.LinearLayout.LayoutParams infoParams = new android.widget.LinearLayout.LayoutParams(
+                    wideHeader ? 0 : ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (wideHeader) infoParams.weight = 1f;
+            header.addView(binding.infoRow, infoParams);
+
+            RelativeLayout.LayoutParams headerParams = new RelativeLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    wideHeader ? Utils.convertDpToPixel(requireContext(), 34) : ViewGroup.LayoutParams.WRAP_CONTENT);
+            headerParams.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+            headerParams.addRule(RelativeLayout.ALIGN_PARENT_START);
+            headerParams.setMarginStart(margin);
+            headerParams.setMarginEnd(margin);
+            binding.getRoot().addView(header, headerParams);
+
+            rows.removeRule(RelativeLayout.BELOW);
+            rows.addRule(RelativeLayout.BELOW, header.getId());
+            rows.topMargin = Utils.convertDpToPixel(requireContext(), 2);
         }
         binding.rowsFragment.setLayoutParams(rows);
+        // Outer viewport is a hard clip boundary. The inner Leanback grid may
+        // draw into its padding for focus scaling, but never beyond this frame.
+        binding.getRoot().setClipChildren(true);
+        binding.rowsFragment.setClipChildren(true);
+        binding.rowsFragment.setClipToPadding(true);
+        binding.rowsFragment.addOnLayoutChangeListener((v, left, top, right, bottom, ol, ot, or, ob) -> {
+            if (right > left && bottom > top) v.setClipBounds(new Rect(0, 0, right - left, bottom - top));
+        });
         if (!handheld) {
-            binding.getRoot().setClipChildren(false);
-            binding.rowsFragment.setClipChildren(false);
-            binding.rowsFragment.setClipToPadding(false);
             binding.rowsFragment.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
                 if (binding == null || binding.rowsFragment != v || right <= left || bottom <= top) return;
                 float density = getResources().getDisplayMetrics().density;
@@ -415,8 +459,6 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
         if (mGridViewHolder instanceof HorizontalGridPresenter.ViewHolder) {
             mGridView = ((HorizontalGridPresenter.ViewHolder) mGridViewHolder).getGridView();
             mGridView.setGravity(Gravity.CENTER_VERTICAL);
-            ViewGroup.MarginLayoutParams titleMargin = (ViewGroup.MarginLayoutParams) binding.title.getLayoutParams();
-            ViewGroup.MarginLayoutParams clockMargin = (ViewGroup.MarginLayoutParams) binding.clock.getLayoutParams();
             int inset = Math.max(mGridPaddingLeft, Utils.convertDpToPixel(requireContext(), 14));
             mGridView.setPadding(inset, mGridPaddingTop, inset, mGridPaddingTop); // leave room for scaled edge posters
         } else if (mGridViewHolder instanceof VerticalGridPresenter.ViewHolder) {

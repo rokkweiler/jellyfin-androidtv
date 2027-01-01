@@ -42,7 +42,7 @@ internal fun MainToolbarActiveButton.destination() = when (this) {
 internal class MainTabState(val active: MainToolbarActiveButton, private val navigation: NavigationRepository) {
     val activeRequester = FocusRequester()
     var activeFocused by mutableStateOf(false)
-    var tabs: List<MainToolbarActiveButton> = emptyList()
+    var tabs by mutableStateOf<List<MainToolbarActiveButton>>(emptyList())
     private var switching = false
 
     fun open(tab: MainToolbarActiveButton): Boolean {
@@ -59,14 +59,32 @@ internal class MainTabState(val active: MainToolbarActiveButton, private val nav
     }
 }
 
+// A tab change replaces the fragment. Keep the last good catalog for this
+// server/user so the next fragment can render every library immediately.
+private object LibraryTabCatalog {
+    private var profile: String? = null
+    private var tabs: List<MainToolbarActiveButton.Library> = emptyList()
+
+    fun read(key: String?): List<MainToolbarActiveButton.Library> {
+        if (profile != key || key == null) { profile = key; tabs = emptyList() }
+        return tabs
+    }
+
+    fun store(key: String?, value: List<MainToolbarActiveButton.Library>) {
+        if (key != null && key == profile) tabs = value
+    }
+}
+
 @Composable
 internal fun rememberLibraryTabs(): List<MainToolbarActiveButton.Library> {
     val session by koinInject<SessionRepository>().currentSession.collectAsState()
     val views = koinInject<UserViewsRepository>()
     val preferences = koinInject<PreferencesRepository>()
     val revision by LibraryPreferences.tabRevision.collectAsState()
-    var tabs by remember(session) { mutableStateOf<List<MainToolbarActiveButton.Library>>(emptyList()) }
-    LaunchedEffect(session, revision) {
+    val profile = StarrClient.profile(session)
+    var tabs by remember(profile) { mutableStateOf(LibraryTabCatalog.read(profile)) }
+    LaunchedEffect(profile, revision) {
+        if (profile == null) return@LaunchedEffect
         try {
             tabs = views.views.first().filter { folder ->
                 folder.displayPreferencesId?.let { id ->
@@ -75,6 +93,7 @@ internal fun rememberLibraryTabs(): List<MainToolbarActiveButton.Library> {
                     catch (_: Exception) { true }
                 } ?: true
             }.map { folder -> MainToolbarActiveButton.Library(folder.id.toString(), libraryTabTitle(folder.name, folder.collectionType)) }
+            LibraryTabCatalog.store(profile, tabs)
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { /* Keep the last known tabs. */ }
     }

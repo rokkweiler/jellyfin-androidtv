@@ -99,7 +99,7 @@ private fun MainToolbar(
 	val session by sessionRepository.currentSession.collectAsState()
 	val starrRevision by StarrClient.revision.collectAsState()
 	val showDiscover = remember(context, session, starrRevision) { StarrClient.hasConnection(context, session) }
-	val touchTarget = if (handheld) Modifier.sizeIn(minWidth = if (showDiscover) 42.dp else 48.dp, minHeight = 48.dp) else Modifier
+	val touchTarget = if (handheld) Modifier.sizeIn(minWidth = 40.dp, minHeight = 44.dp) else Modifier
 	val activeButtonColors = ButtonDefaults.colors(
 		containerColor = JellyfinTheme.colorScheme.buttonActive,
 		contentColor = JellyfinTheme.colorScheme.onButtonActive,

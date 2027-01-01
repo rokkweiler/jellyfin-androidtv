@@ -46,8 +46,12 @@ fun Toolbar(
 	val handheld = LocalContext.current.isHandheldDevice()
 	ToolbarLayout(
 		modifier = modifier.then(
-			if (handheld) Modifier.height(64.dp).padding(horizontal = 8.dp)
-			else Modifier.height(95.dp).overscan()
+			when {
+                !balanced && handheld -> Modifier.height(48.dp).padding(horizontal = 8.dp)
+                !balanced -> Modifier.height(64.dp).padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 4.dp)
+                handheld -> Modifier.height(64.dp).padding(horizontal = 8.dp)
+                else -> Modifier.height(95.dp).overscan()
+            }
 		),
 		balanced = balanced,
 		start = start,
