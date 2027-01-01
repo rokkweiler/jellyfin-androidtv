@@ -4,6 +4,9 @@ import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
 import org.jellyfin.androidtv.ui.browsing.TouchRowsFragment
+import org.jellyfin.androidtv.ui.browsing.NativeTouchRowsView
+import org.jellyfin.androidtv.util.isHandheldDevice
+import android.view.ViewGroup
 import androidx.leanback.widget.ListRow
 import androidx.leanback.widget.OnItemViewClickedListener
 import androidx.leanback.widget.OnItemViewSelectedListener
@@ -82,6 +85,7 @@ class HomeRowsFragment : TouchRowsFragment(), AudioEventListener, View.OnKeyList
 	private var currentItem: BaseRowItem? = null
 	private var currentRow: ListRow? = null
 	private var justLoaded = true
+	private var nativeRows: NativeTouchRowsView? = null
 
 	// Special rows
 	private val notificationsRow by lazy { NotificationsHomeFragmentRow(lifecycleScope, notificationsRepository) }
@@ -179,6 +183,24 @@ class HomeRowsFragment : TouchRowsFragment(), AudioEventListener, View.OnKeyList
 
 		// Subscribe to Audio messages
 		mediaManager.addAudioEventListener(this)
+	}
+
+	override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+		super.onViewCreated(view, savedInstanceState)
+		if (!requireContext().isHandheldDevice()) return
+		val grid = verticalGridView
+		val parent = grid.parent as? ViewGroup ?: return
+		grid.visibility = View.GONE
+		nativeRows = NativeTouchRowsView(requireContext()).also { rows ->
+			parent.addView(rows, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+			rows.bind(adapter, null, onItemViewClickedListener, onItemViewSelectedListener)
+		}
+	}
+
+	override fun onDestroyView() {
+		nativeRows?.release()
+		nativeRows = null
+		super.onDestroyView()
 	}
 
 	override fun onKey(v: View?, keyCode: Int, event: KeyEvent?): Boolean {

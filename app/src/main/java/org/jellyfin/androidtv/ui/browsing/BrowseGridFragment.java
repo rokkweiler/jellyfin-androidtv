@@ -240,7 +240,17 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
         int margin = Utils.convertDpToPixel(requireContext(), 12);
         RelativeLayout.LayoutParams title = (RelativeLayout.LayoutParams) binding.title.getLayoutParams();
         title.setMarginStart(margin);
-        title.topMargin = margin;
+        title.removeRule(RelativeLayout.START_OF);
+        title.addRule(RelativeLayout.START_OF, R.id.clock);
+        title.topMargin = Utils.convertDpToPixel(requireContext(), 8);
+        binding.title.setMinHeight(Utils.convertDpToPixel(requireContext(), 44));
+        binding.title.setGravity(Gravity.CENTER_VERTICAL);
+        RelativeLayout.LayoutParams clock = (RelativeLayout.LayoutParams) binding.clock.getLayoutParams();
+        clock.removeRule(RelativeLayout.ALIGN_TOP);
+        clock.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+        clock.setMarginEnd(Utils.convertDpToPixel(requireContext(), 8));
+        clock.topMargin = Utils.convertDpToPixel(requireContext(), 4);
+        binding.clock.setLayoutParams(clock);
         binding.title.setLayoutParams(title);
         binding.title.setTextSize(24);
         binding.npBug.setVisibility(View.GONE);
@@ -250,9 +260,10 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
         info.addRule(RelativeLayout.ALIGN_PARENT_START);
         info.width = ViewGroup.LayoutParams.MATCH_PARENT;
         info.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+        info.topMargin = Utils.convertDpToPixel(requireContext(), 4);
         info.setMarginStart(margin);
         info.setMarginEnd(margin);
-        binding.infoRow.setMinimumHeight(Utils.convertDpToPixel(requireContext(), 60));
+        binding.infoRow.setMinimumHeight(Utils.convertDpToPixel(requireContext(), 48));
         binding.infoRow.setLayoutParams(info);
 
         // Put the tools on their own line, not on top of ratings and metadata.
@@ -325,6 +336,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
     private void unbindGrid() {
         if (mTouchGrid != null) {
             mTouchGrid.setAdapter(null);
+            mTouchAdapter.setAdapter(null);
             mTouchGrid.clearOnScrollListeners();
             mTouchAdapter = null;
             mTouchGrid = null;

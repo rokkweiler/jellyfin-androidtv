@@ -98,7 +98,7 @@ class DetailRowView @JvmOverloads constructor(
 
 		val column = LinearLayout(context).apply {
 			orientation = LinearLayout.VERTICAL
-			setPadding(dp(8), dp(65), dp(8), dp(12))
+			setPadding(dp(8), dp(54), dp(8), dp(12))
 		}
 		fun add(view: View, top: Int = 0, bottom: Int = 0) {
 			column.addView(view, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {

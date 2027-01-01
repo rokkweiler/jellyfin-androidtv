@@ -79,6 +79,9 @@ class MyDetailsOverviewRowPresenter(
 		return viewHolder!!
 	}
 
+	fun createTouchViewHolder(parent: ViewGroup, row: MyDetailsOverviewRow): ViewHolder =
+		createRowViewHolder(parent).also { it.setItem(row) }
+
 	override fun onBindRowViewHolder(viewHolder: RowPresenter.ViewHolder, item: Any) {
 		super.onBindRowViewHolder(viewHolder, item)
 		if (item !is MyDetailsOverviewRow) return

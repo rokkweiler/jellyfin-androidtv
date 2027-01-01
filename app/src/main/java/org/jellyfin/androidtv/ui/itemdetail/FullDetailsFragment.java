@@ -22,7 +22,8 @@ import androidx.annotation.Nullable;
 import androidx.core.view.ViewKt;
 import androidx.fragment.app.Fragment;
 import androidx.leanback.app.RowsSupportFragment;
-import org.jellyfin.androidtv.ui.browsing.TouchRowsFragment;
+import org.jellyfin.androidtv.ui.browsing.NativeTouchRowsView;
+import org.jellyfin.androidtv.util.DeviceModeKt;
 import androidx.leanback.widget.ArrayObjectAdapter;
 import androidx.leanback.widget.ClassPresenterSelector;
 import androidx.leanback.widget.HeaderItem;
@@ -127,6 +128,7 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
     public UUID mPrevItemId;
 
     private RowsSupportFragment mRowsFragment;
+    private NativeTouchRowsView mNativeRows;
     private MutableObjectAdapter<Row> mRowsAdapter;
 
     private MyDetailsOverviewRowPresenter mDorPresenter;
@@ -162,11 +164,22 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
         mMetrics = new DisplayMetrics();
         requireActivity().getWindowManager().getDefaultDisplay().getMetrics(mMetrics);
 
-        mRowsFragment = new TouchRowsFragment();
-        getChildFragmentManager().beginTransaction().replace(R.id.rowsFragment, mRowsFragment).commit();
-
-        mRowsFragment.setOnItemViewClickedListener(new ItemViewClickedListener());
-        mRowsFragment.setOnItemViewSelectedListener(new ItemViewSelectedListener());
+        if (DeviceModeKt.isHandheldDevice(requireContext())) {
+            mNativeRows = new NativeTouchRowsView(requireContext());
+            binding.rowsFragment.addView(mNativeRows, new android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            android.widget.RelativeLayout.LayoutParams clock =
+                    (android.widget.RelativeLayout.LayoutParams) binding.fdClock.getLayoutParams();
+            clock.setMarginEnd(Utils.convertDpToPixel(requireContext(), 8));
+            clock.topMargin = Utils.convertDpToPixel(requireContext(), 8);
+            binding.fdClock.setLayoutParams(clock);
+            binding.npBug.setVisibility(View.GONE);
+        } else {
+            mRowsFragment = new RowsSupportFragment();
+            getChildFragmentManager().beginTransaction().replace(R.id.rowsFragment, mRowsFragment).commit();
+            mRowsFragment.setOnItemViewClickedListener(new ItemViewClickedListener());
+            mRowsFragment.setOnItemViewSelectedListener(new ItemViewSelectedListener());
+        }
 
         mDorPresenter = new MyDetailsOverviewRowPresenter(markdownRenderer.getValue());
 
@@ -211,6 +224,14 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
         loadItem(mItemId);
 
         return binding.getRoot();
+    }
+
+    @Override public void onDestroyView() {
+        if (mNativeRows != null) {
+            mNativeRows.release();
+            mNativeRows = null;
+        }
+        super.onDestroyView();
     }
 
     int getResumePreroll() {
@@ -478,11 +499,13 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
             mListRowPresenter = new CustomListRowPresenter(Utils.convertDpToPixel(requireContext(), 10));
             ps.addClassPresenter(ListRow.class, mListRowPresenter);
             mRowsAdapter = new MutableObjectAdapter<Row>(ps);
-            mRowsFragment.setAdapter(mRowsAdapter);
+            if (mNativeRows == null) mRowsFragment.setAdapter(mRowsAdapter);
             mRowsAdapter.add(detailsOverviewRow);
 
             updateInfo(detailsOverviewRow.getItem());
             addAdditionalRows(mRowsAdapter);
+            if (mNativeRows != null) mNativeRows.bind(mRowsAdapter, mDorPresenter,
+                    new ItemViewClickedListener(), new ItemViewSelectedListener());
 
         }
     }
@@ -1153,7 +1176,7 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
             int width = Utils.convertDpToPixel(requireContext(), 600);
             Point size = new Point();
             requireActivity().getWindowManager().getDefaultDisplay().getSize(size);
-            mRecordPopup = new RecordPopup(requireActivity(), getLifecycle(), mRowsFragment.getView(), (size.x / 2) - (width / 2), mRowsFragment.getView().getTop() + 40, width);
+            mRecordPopup = new RecordPopup(requireActivity(), getLifecycle(), (mNativeRows != null ? mNativeRows : mRowsFragment.getView()), (size.x / 2) - (width / 2), (mNativeRows != null ? mNativeRows : mRowsFragment.getView()).getTop() + 40, width);
         }
         FullDetailsFragmentHelperKt.getLiveTvSeriesTimer(this, id, response -> {
             if (recordSeries || Utils.isTrue(program.isSports())) {

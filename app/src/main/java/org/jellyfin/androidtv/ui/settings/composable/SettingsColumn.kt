@@ -14,7 +14,7 @@ import org.jellyfin.androidtv.util.isHandheldDevice
 @Composable
 fun SettingsColumn(content: LazyListScope.() -> Unit) = LazyColumn(
 	modifier = Modifier
-		.padding(if (LocalContext.current.isHandheldDevice()) 4.dp else Tokens.Space.spaceSm),
-	verticalArrangement = Arrangement.spacedBy(if (LocalContext.current.isHandheldDevice()) 0.dp else Tokens.Space.spaceXs),
+		.padding(if (LocalContext.current.isHandheldDevice()) 8.dp else Tokens.Space.spaceSm),
+	verticalArrangement = Arrangement.spacedBy(if (LocalContext.current.isHandheldDevice()) 4.dp else Tokens.Space.spaceXs),
 	content = content,
 )

@@ -34,7 +34,7 @@ fun ListItemContent(
 	Column(
 		modifier = modifier
 			// TODO: Add suitable space token for this padding
-			.padding(horizontal = 12.dp, vertical = if (LocalContext.current.isHandheldDevice()) 6.dp else 12.dp),
+			.padding(horizontal = 12.dp, vertical = if (LocalContext.current.isHandheldDevice()) 9.dp else 12.dp),
 	) {
 		Row(
 			verticalAlignment = Alignment.CenterVertically,

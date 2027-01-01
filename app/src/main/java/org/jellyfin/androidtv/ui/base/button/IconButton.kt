@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
@@ -59,7 +60,9 @@ fun IconButton(
 	) {
 		Box(
 			modifier = Modifier
+				.align(Alignment.Center)
 				.padding(contentPadding),
+			contentAlignment = Alignment.Center,
 			content = content,
 		)
 	}
