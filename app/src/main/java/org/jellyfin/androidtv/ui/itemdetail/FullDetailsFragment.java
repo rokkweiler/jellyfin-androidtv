@@ -476,13 +476,12 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
                                 getString(R.string.lbl_directed_by),
                                 director != null ? director.getName() : getString(R.string.lbl_bracket_unknown));
                     }
-                    mDetailsOverviewRow.setInfoItem1(starrFilm != null
-                        ? new InfoItem(starrFilm.getCast().isEmpty() ? "" : "Cast & crew", String.join(", ", starrFilm.getCast().subList(0, Math.min(5, starrFilm.getCast().size())))) : firstRow);
+                    mDetailsOverviewRow.setInfoItem1(item.getType() == BaseItemKind.MOVIE ? new InfoItem() : firstRow);
 
                     if ((item.getRunTimeTicks() != null && item.getRunTimeTicks() > 0) || item.getRunTimeTicks() != null) {
-                        mDetailsOverviewRow.setInfoItem2(new InfoItem(getString(R.string.lbl_runs), getRunTime()));
+                        mDetailsOverviewRow.setInfoItem2(item.getType() == BaseItemKind.MOVIE ? new InfoItem() : new InfoItem(getString(R.string.lbl_runs), getRunTime()));
                         ClockBehavior clockBehavior = userPreferences.getValue().get(UserPreferences.Companion.getClockBehavior());
-                        if (starrFilm == null && (clockBehavior == ClockBehavior.ALWAYS || clockBehavior == ClockBehavior.IN_MENUS)) {
+                        if (item.getType() != BaseItemKind.MOVIE && starrFilm == null && (clockBehavior == ClockBehavior.ALWAYS || clockBehavior == ClockBehavior.IN_MENUS)) {
                             mDetailsOverviewRow.setInfoItem3(new InfoItem(getString(R.string.lbl_ends), getEndTime()));
                         } else {
                             mDetailsOverviewRow.setInfoItem3(new InfoItem());
@@ -515,6 +514,7 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
 
             updateInfo(detailsOverviewRow.getItem());
             if (starrFilm == null) addAdditionalRows(mRowsAdapter);
+            else org.jellyfin.androidtv.ui.starr.StarrPeopleRowsKt.addStarrPeopleRows(FullDetailsFragment.this, starrFilm, mRowsAdapter);
             if (mNativeRows != null) mNativeRows.bind(mRowsAdapter, mDorPresenter,
                     new ItemViewClickedListener(), new ItemViewSelectedListener());
 
@@ -569,8 +569,15 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
 
                 //Cast/Crew
                 if (mBaseItem.getPeople() != null && !mBaseItem.getPeople().isEmpty()) {
-                    ItemRowAdapter castAdapter = new ItemRowAdapter(mBaseItem.getPeople(), requireContext(), new CardPresenter(true, 130), adapter);
-                    addItemRow(adapter, castAdapter, 1, getString(R.string.lbl_cast_crew));
+                    List<BaseItemPerson> cast = new ArrayList<>();
+                    List<BaseItemPerson> crew = new ArrayList<>();
+                    for (BaseItemPerson person : mBaseItem.getPeople()) {
+                        if (person.getType() == PersonKind.ACTOR || person.getType() == PersonKind.GUEST_STAR)
+                            cast.add(person);
+                        else crew.add(person);
+                    }
+                    if (!cast.isEmpty()) addItemRow(adapter, new ItemRowAdapter(cast, requireContext(), new CardPresenter(true, 130), adapter), 10, "Cast");
+                    if (!crew.isEmpty()) addItemRow(adapter, new ItemRowAdapter(crew, requireContext(), new CardPresenter(true, 130), adapter), 11, "Crew");
                 }
 
                 //Specials

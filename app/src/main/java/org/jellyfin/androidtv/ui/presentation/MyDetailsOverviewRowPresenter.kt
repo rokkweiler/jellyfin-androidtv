@@ -21,7 +21,10 @@ class MyDetailsOverviewRowPresenter(
 		fun setItem(row: MyDetailsOverviewRow) {
 			setTitle(row.item.name)
 
-			InfoLayoutHelper.addInfoRow(view.context, row.item, row.item.mediaSources?.getOrNull(row.selectedMediaSourceIndex), binding.fdMainInfoRow, false)
+			InfoLayoutHelper.addInfoRow(view.context, row.item, row.item.mediaSources?.getOrNull(row.selectedMediaSourceIndex), binding.fdMainInfoRow, row.item.type == BaseItemKind.MOVIE)
+			val movie = row.item.type == BaseItemKind.MOVIE
+			(binding.fdMainInfoRow.getChildAt(0) as? org.jellyfin.androidtv.ui.browsing.composable.inforow.BaseItemInfoRowView)?.detailPills = movie
+			binding.guideMainStart.setGuidelineBegin(((if (movie) 50 else 170) * view.resources.displayMetrics.density).toInt())
 			binding.fdGenreRow.text = row.item.genres?.joinToString(" / ")
 
 			binding.infoTitle1.text = row.infoItem1?.label

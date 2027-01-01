@@ -168,7 +168,7 @@ class NativeTouchRowsView(context: Context) : ScrollView(context) {
                 text = title
                 textSize = 18f
                 setTextColor(Color.WHITE)
-                setPadding(dp(8), 0, dp(8), dp(8))
+                setPadding(dp(14), 0, dp(14), dp(8))
             }, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         }
         val grid = RecyclerView(context).apply {
@@ -177,8 +177,8 @@ class NativeTouchRowsView(context: Context) : ScrollView(context) {
             isFocusable = false
             descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
             preserveFocusAfterLayout = false
-            clipToPadding = false
-            setPadding(dp(8), 0, dp(8), 0)
+            clipToPadding = true
+            setPadding(dp(14), 0, dp(14), 0)
             itemAnimator = null
             overScrollMode = View.OVER_SCROLL_NEVER
             addItemDecoration(object : RecyclerView.ItemDecoration() {

@@ -4,6 +4,7 @@ import android.content.Context
 import org.jellyfin.androidtv.constant.ImageType
 import org.jellyfin.androidtv.util.apiclient.primaryImage
 import org.jellyfin.sdk.model.api.BaseItemPerson
+import org.jellyfin.sdk.model.api.PersonKind
 
 class BaseItemPersonBaseRowItem(
 	val person: BaseItemPerson,
@@ -15,5 +16,7 @@ class BaseItemPersonBaseRowItem(
 	override val itemId get() = person.id
 	override fun getFullName(context: Context) = person.name
 	override fun getName(context: Context) = person.name
-	override fun getSubText(context: Context) = person.role
+	override fun getSubText(context: Context) = if (person.type == PersonKind.ACTOR || person.type == PersonKind.GUEST_STAR)
+        person.role?.takeIf { it.isNotBlank() }?.let { "Plays: $it" }
+        else person.role?.takeIf { it.isNotBlank() } ?: person.type?.name?.lowercase()?.replaceFirstChar { it.uppercase() }
 }

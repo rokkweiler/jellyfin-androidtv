@@ -9,6 +9,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import android.view.KeyEvent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -38,7 +42,6 @@ import org.jellyfin.androidtv.integration.starr.StarrDownload
 import org.jellyfin.androidtv.integration.starr.StarrDownloadQueue
 import org.jellyfin.androidtv.integration.starr.StarrDownloads
 import org.jellyfin.androidtv.ui.base.Text
-import org.jellyfin.androidtv.ui.base.button.ButtonBase
 import org.jellyfin.androidtv.ui.navigation.Destinations
 import org.jellyfin.androidtv.ui.navigation.NavigationRepository
 import org.jellyfin.androidtv.ui.shared.toolbar.MainToolbar
@@ -74,7 +77,7 @@ class StarrDownloadsFragment : Fragment() {
         LaunchedEffect(Unit) {
             while (true) {
                 try {
-                    queue = StarrDownloads.snapshot(context)
+                    queue = stableQueue(queue, StarrDownloads.snapshot(context))
                     error = null
                     if (!targetShown) {
                         val target = queue?.items?.indexOfFirst {
@@ -165,10 +168,28 @@ private fun DownloadPoster(
 ) {
     val shape = RoundedCornerShape(7.dp)
     var focused by remember { mutableStateOf(false) }
+    var okDown by remember { mutableStateOf(false) }
     val angle by animateFloatAsState(if (flipped) 180f else 0f, tween(300), label = "posterFlip")
     Column {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)
-            .onFocusChanged { focused = it.hasFocus }
+            .onFocusChanged { focused = it.hasFocus; if (!focused) okDown = false }
+            .onPreviewKeyEvent { event ->
+                val key = event.nativeKeyEvent
+                if (key.keyCode !in setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)) false
+                else {
+                    if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) okDown = true
+                    if (key.action == KeyEvent.ACTION_UP) {
+                        val activate = okDown && !key.isCanceled
+                        okDown = false
+                        if (activate) {
+                            if (key.eventTime - key.downTime >= 450L) onFlip()
+                            else if (flipped && enabled) onPower()
+                            else if (!flipped) onOpen()
+                        }
+                    }
+                    true
+                }
+            }
             .border(2.dp, if (focused) Color.White else Color.Transparent, shape)
             .combinedClickable(onClick = onOpen, onLongClick = onFlip)
             .graphicsLayer { rotationY = angle; cameraDistance = 12f * density }
@@ -194,9 +215,14 @@ private fun DownloadPoster(
                         color = Color.White, fontSize = 10.sp, maxLines = 1)
                     Text(item.name, color = Color.White.copy(alpha = .8f), fontSize = 10.sp,
                         modifier = Modifier.weight(1f), overflow = TextOverflow.Ellipsis)
-                    ButtonBase(onClick = onPower, enabled = enabled && flipped, modifier = Modifier.fillMaxWidth().height(28.dp)) {
+                    Box(Modifier.fillMaxWidth().height(28.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(if (enabled && focused) Color(0xFF6650A4) else Color(0xFF45454B))
+                        .focusProperties { canFocus = false }
+                        .clickable(enabled = enabled && flipped, onClick = onPower),
+                        contentAlignment = Alignment.Center) {
                         Text(if (busy) "Working…" else if (item.paused) "Start" else "Stop",
-                            modifier = Modifier.align(Alignment.Center), fontSize = 12.sp)
+                            fontSize = 12.sp, color = Color.White)
                     }
                 }
             }
@@ -209,6 +235,14 @@ private fun DownloadPoster(
                 modifier = Modifier.padding(start = 4.dp))
         }
     }
+}
+
+private fun stableQueue(previous: StarrDownloadQueue?, latest: StarrDownloadQueue): StarrDownloadQueue {
+    if (previous == null) return latest
+    val fresh = latest.items.associateBy { it.hash }
+    val existing = previous.items.mapNotNull { fresh[it.hash] }
+    val old = existing.map { it.hash }.toSet()
+    return latest.copy(items = existing + latest.items.filterNot { it.hash in old })
 }
 
 private fun formatBytes(bytes: Long?): String {

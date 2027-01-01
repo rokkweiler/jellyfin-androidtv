@@ -56,6 +56,7 @@ import kotlin.time.Duration
 @Composable
 fun InfoRowDate(
 	item: BaseItemDto,
+	pill: Boolean = false,
 ) {
 	val date = when (item.type) {
 		BaseItemKind.PERSON -> {
@@ -89,7 +90,7 @@ fun InfoRowDate(
 	}
 
 	if (date != null) {
-		InfoRowItem(contentDescription = null) {
+		InfoRowItem(contentDescription = null, colors = if (pill) InfoRowColors.Default else InfoRowColors.Transparent, pill = pill) {
 			Text(date)
 		}
 	}
@@ -130,10 +131,13 @@ fun InfoRowSeriesStatus(
 @Composable
 fun BaseItemInfoRowRuntime(
 	runTime: Duration,
+	pill: Boolean = false,
 ) {
 	InfoRowItem(
 		icon = ImageVector.vectorResource(id = R.drawable.ic_time),
 		contentDescription = null,
+		colors = if (pill) InfoRowColors.Default else InfoRowColors.Transparent,
+		pill = pill,
 	) {
 		val minutes = kotlin.math.ceil(runTime.inWholeMilliseconds.coerceAtLeast(0L) / 60000.0).toInt()
 		val hours = minutes / 60
@@ -282,6 +286,7 @@ fun BaseItemInfoRow(
 	item: BaseItemDto,
 	mediaSource: MediaSourceInfo?,
 	includeRuntime: Boolean,
+	detailPills: Boolean = false,
 ) {
 	val userPreferences = koinInject<UserPreferences>()
 
@@ -309,6 +314,8 @@ fun BaseItemInfoRow(
 				icon = ImageVector.vectorResource(R.drawable.ic_starr_sparkles),
 				iconTint = Color(0xFFB39DFF),
 				contentDescription = "Starr predicted rating",
+				colors = if (detailPills) Color(0xFF362B57) to Color.White else InfoRowColors.Transparent,
+				pill = detailPills,
 			) { Text(String.format(Locale.US, "%.1f", score)) }
 		}
 		if (!isDiscover) {
@@ -322,8 +329,8 @@ fun BaseItemInfoRow(
 		when (item.type) {
 			BaseItemKind.EPISODE -> {
 				InfoRowSeasonEpisode(item)
-				InfoRowDate(item)
-				if (includeRuntime) item.runTimeTicks?.ticks?.let { BaseItemInfoRowRuntime(it) }
+				InfoRowDate(item, detailPills)
+				if (includeRuntime) item.runTimeTicks?.ticks?.let { BaseItemInfoRowRuntime(it, detailPills) }
 				item.officialRating?.let { InfoRowParentalRating(it) }
 				mediaSource?.let { InfoRowMediaDetails(it) }
 			}
@@ -341,14 +348,14 @@ fun BaseItemInfoRow(
 					}
 				}
 				val runtime = item.cumulativeRunTimeTicks ?: item.runTimeTicks
-				if (includeRuntime) runtime?.ticks?.let { BaseItemInfoRowRuntime(it) }
+				if (includeRuntime) runtime?.ticks?.let { BaseItemInfoRowRuntime(it, detailPills) }
 				item.officialRating?.let { InfoRowParentalRating(it) }
 				mediaSource?.let { InfoRowMediaDetails(it) }
 			}
 
 			BaseItemKind.SERIES -> {
-				InfoRowDate(item)
-				if (includeRuntime) item.runTimeTicks?.ticks?.let { BaseItemInfoRowRuntime(it) }
+				InfoRowDate(item, detailPills)
+				if (includeRuntime) item.runTimeTicks?.ticks?.let { BaseItemInfoRowRuntime(it, detailPills) }
 				InfoRowSeriesStatus(item)
 				item.officialRating?.let { InfoRowParentalRating(it) }
 				mediaSource?.let { InfoRowMediaDetails(it) }
@@ -387,7 +394,7 @@ fun BaseItemInfoRow(
 					}
 				}
 
-				if (includeRuntime) item.runTimeTicks?.ticks?.let { BaseItemInfoRowRuntime(it) }
+				if (includeRuntime) item.runTimeTicks?.ticks?.let { BaseItemInfoRowRuntime(it, detailPills) }
 				item.officialRating?.let { InfoRowParentalRating(it) }
 				mediaSource?.let { InfoRowMediaDetails(it) }
 			}
@@ -409,7 +416,7 @@ fun BaseItemInfoRow(
 						Text(artist)
 					}
 				}
-				InfoRowDate(item)
+				InfoRowDate(item, detailPills)
 				val songs = item.songCount ?: item.childCount ?: 0
 				if (songs > 0) {
 					InfoRowItem(contentDescription = null) {
@@ -427,14 +434,14 @@ fun BaseItemInfoRow(
 				}
 
 				val runtime = item.cumulativeRunTimeTicks ?: item.runTimeTicks
-				if (includeRuntime) runtime?.ticks?.let { BaseItemInfoRowRuntime(it) }
+				if (includeRuntime) runtime?.ticks?.let { BaseItemInfoRowRuntime(it, detailPills) }
 				item.officialRating?.let { InfoRowParentalRating(it) }
 				mediaSource?.let { InfoRowMediaDetails(it) }
 			}
 
 			else -> {
-				InfoRowDate(item)
-				if (includeRuntime) item.runTimeTicks?.ticks?.let { BaseItemInfoRowRuntime(it) }
+				InfoRowDate(item, detailPills)
+				if (includeRuntime) item.runTimeTicks?.ticks?.let { BaseItemInfoRowRuntime(it, detailPills) }
 				item.officialRating?.let { InfoRowParentalRating(it) }
 				mediaSource?.let { InfoRowMediaDetails(it) }
 			}
@@ -461,6 +468,10 @@ class BaseItemInfoRowView @JvmOverloads constructor(
 	private val _item = MutableStateFlow<BaseItemDto?>(null)
 	private val _mediaSource = MutableStateFlow<MediaSourceInfo?>(null)
 	private val _includeRuntime = MutableStateFlow(false)
+	private val _detailPills = MutableStateFlow(false)
+	var detailPills: Boolean
+		get() = _detailPills.value
+		set(value) { _detailPills.value = value }
 
 	var item: BaseItemDto?
 		get() = _item.value
@@ -491,6 +502,7 @@ class BaseItemInfoRowView @JvmOverloads constructor(
 		val mediaSource by _mediaSource.collectAsState()
 		val includeRuntime by _includeRuntime.collectAsState()
 
-		item?.let { BaseItemInfoRow(it, mediaSource, includeRuntime) }
+		val detailPills by _detailPills.collectAsState()
+		item?.let { BaseItemInfoRow(it, mediaSource, includeRuntime, detailPills) }
 	}
 }

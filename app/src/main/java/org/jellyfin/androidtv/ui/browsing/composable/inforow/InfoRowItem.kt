@@ -35,6 +35,7 @@ fun InfoRowItem(
 	contentDescription: String?,
 	// Styling
 	colors: Pair<Color, Color> = InfoRowColors.Transparent,
+	pill: Boolean = false,
 	// Content
 	content: @Composable RowScope.() -> Unit,
 ) {
@@ -42,8 +43,8 @@ fun InfoRowItem(
 
 	val modifier = when {
 		backgroundColor.alpha > 0f -> Modifier
-			.background(backgroundColor, RoundedCornerShape(3.dp))
-			.padding(horizontal = 5.dp)
+			.background(backgroundColor, if (pill) RoundedCornerShape(50) else RoundedCornerShape(3.dp))
+			.padding(horizontal = if (pill) 7.dp else 5.dp)
 
 		else -> Modifier
 	}

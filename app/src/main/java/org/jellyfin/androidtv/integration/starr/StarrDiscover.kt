@@ -95,6 +95,16 @@ object StarrDiscover {
         result
     }
 
+    suspend fun people(context: Context, film: StarrFilm): JSONObject = withContext(Dispatchers.IO) {
+        StarrClient.request(connection(context), "/movies/${film.id}/people", maxBytes = 256 * 1024, timeout = 30000)
+    }
+
+    suspend fun downloadQuality(context: Context, film: StarrFilm, quality: String): JSONObject = withContext(Dispatchers.IO) {
+        require(quality in setOf("720p", "1080p", "4k"))
+        StarrClient.request(connection(context), "/movies/${film.id}/download",
+            body = mapOf("quality" to quality, "recommendation_offer" to film.offer), timeout = 120000).also { clearCache() }
+    }
+
     suspend fun options(context: Context): JSONObject = withContext(Dispatchers.IO) {
         StarrClient.request(connection(context), "/download-options", maxBytes = 128 * 1024, timeout = 30000)
     }
