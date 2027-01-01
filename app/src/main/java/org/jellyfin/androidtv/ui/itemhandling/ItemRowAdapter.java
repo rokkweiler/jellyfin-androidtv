@@ -76,9 +76,6 @@ public class ItemRowAdapter extends MutableObjectAdapter<Object> {
 
     private ItemSortBy mSortBy;
     private boolean starrSort;
-    private boolean includeStarrDiscover;
-    public boolean getIncludeStarrDiscover() { return includeStarrDiscover; }
-    public void setIncludeStarrDiscover(boolean value) { includeStarrDiscover = value; }
     private int retrievalGeneration;
 
     public boolean isStarrSort() { return starrSort; }

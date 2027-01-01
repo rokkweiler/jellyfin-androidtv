@@ -289,7 +289,7 @@ private fun BaseRowItem.getDisplayConfig(imageType: ImageType, uniformAspect: Bo
 	)
 
 	BaseRowType.GridButton -> BaseRowItemDisplayConfig(
-		aspectRatio = if ((this as? GridButtonBaseRowItem)?.gridButton?.id == 19001) ImageHelper.ASPECT_RATIO_16_9.toFloat() else ImageHelper.ASPECT_RATIO_7_9.toFloat(),
+		aspectRatio = ImageHelper.ASPECT_RATIO_7_9.toFloat(),
 		image = getImage(imageType),
 		iconRes = R.drawable.ic_clapperboard,
 	)

@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.auth.repository.SessionRepository
 import org.jellyfin.androidtv.auth.repository.UserRepository
+import org.jellyfin.androidtv.integration.starr.StarrClient
 import org.jellyfin.androidtv.ui.NowPlayingComposable
 import org.jellyfin.androidtv.ui.base.Icon
 import org.jellyfin.androidtv.ui.base.JellyfinTheme
@@ -52,6 +53,7 @@ enum class MainToolbarActiveButton {
 	User,
 	Home,
 	Search,
+	Discover,
 
 	None,
 }
@@ -84,7 +86,11 @@ private fun MainToolbar(
 	val sessionRepository = koinInject<SessionRepository>()
 	val settingsViewModel = koinActivityViewModel<SettingsViewModel>()
 	val activity = LocalActivity.current
-	val handheld = LocalContext.current.isHandheldDevice()
+	val context = LocalContext.current
+	val handheld = context.isHandheldDevice()
+	val session by sessionRepository.currentSession.collectAsState()
+	val starrRevision by StarrClient.revision.collectAsState()
+	val showDiscover = remember(context, session, starrRevision) { StarrClient.hasConnection(context, session) }
 	val touchTarget = if (handheld) Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp) else Modifier
 	val activeButtonColors = ButtonDefaults.colors(
 		containerColor = JellyfinTheme.colorScheme.buttonActive,
@@ -156,6 +162,16 @@ private fun MainToolbar(
 					) {
 						Icon(ImageVector.vectorResource(R.drawable.ic_search), contentDescription = stringResource(R.string.lbl_search))
 					}
+					if (showDiscover) IconButton(
+						onClick = {
+							if (activeButton != MainToolbarActiveButton.Discover)
+								navigationRepository.navigate(Destinations.starrDiscover)
+						},
+						modifier = touchTarget,
+						colors = if (activeButton == MainToolbarActiveButton.Discover) activeButtonColors else ButtonDefaults.colors(),
+					) {
+						Icon(ImageVector.vectorResource(R.drawable.ic_starr_sparkles), contentDescription = "Discover")
+					}
 				} else ProvideTextStyle(JellyfinTheme.typography.default.copy(fontWeight = FontWeight.Bold)) {
 					Button(
 						onClick = {
@@ -177,6 +193,14 @@ private fun MainToolbar(
 						},
 						colors = if (activeButton == MainToolbarActiveButton.Search) activeButtonColors else ButtonDefaults.colors(),
 						content = { Text(stringResource(R.string.lbl_search)) }
+					)
+					if (showDiscover) Button(
+						onClick = {
+							if (activeButton != MainToolbarActiveButton.Discover)
+								navigationRepository.navigate(Destinations.starrDiscover)
+						},
+						colors = if (activeButton == MainToolbarActiveButton.Discover) activeButtonColors else ButtonDefaults.colors(),
+						content = { Text("Discover") }
 					)
 				}
 			}
