@@ -220,6 +220,9 @@ public class ItemLauncher {
 
             case GridButton:
                 switch (((GridButtonBaseRowItem) rowItem).getGridButton().getId()) {
+                    case 19001: // Starr Discover
+                        navigationRepository.getValue().navigate(Destinations.INSTANCE.getStarrDiscover());
+                        break;
                     case LiveTvOption.LIVE_TV_GUIDE_OPTION_ID:
                         navigationRepository.getValue().navigate(Destinations.INSTANCE.getLiveTvGuide());
                         break;

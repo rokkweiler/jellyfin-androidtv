@@ -25,6 +25,7 @@ class HomeFragmentViewsRow(
 		val header = HeaderItem(context.getString(R.string.lbl_my_media))
 		val row = ListRow(header, rowAdapter)
 		rowAdapter.setRow(row)
+		rowAdapter.setIncludeStarrDiscover(true)
 		rowAdapter.Retrieve()
 		rowsAdapter.add(row)
 	}

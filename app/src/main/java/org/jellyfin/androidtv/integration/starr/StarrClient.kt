@@ -102,19 +102,31 @@ object StarrClient {
         revision.value += 1
     }
 
-    private fun request(connection: StarrConnection, path: String): JSONObject {
+    internal fun request(connection: StarrConnection, path: String, body: Map<String, String>? = null,
+                         maxBytes: Int = 32768, timeout: Int = 4000): JSONObject {
         val http = URL(connection.address + API + path).openConnection() as HttpURLConnection
         try {
             http.instanceFollowRedirects = false
             http.connectTimeout = 4000
-            http.readTimeout = 4000
+            http.readTimeout = timeout
             http.useCaches = false
-            http.requestMethod = "GET"
+            http.requestMethod = if (body == null) "GET" else "POST"
             http.setRequestProperty("Accept", "application/json")
             http.setRequestProperty("Authorization", "Bearer ${connection.code}")
+            if (body != null) {
+                http.doOutput = true
+                http.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+                val bytes = body.entries.joinToString("&") {
+                    java.net.URLEncoder.encode(it.key, "UTF-8") + "=" + java.net.URLEncoder.encode(it.value, "UTF-8")
+                }.toByteArray(Charsets.UTF_8)
+                http.setFixedLengthStreamingMode(bytes.size)
+                http.outputStream.use { it.write(bytes) }
+            }
             when (http.responseCode) {
                 200 -> Unit
-                401, 403 -> throw IOException("Starr rejected the code. Check or regenerate it.")
+                401 -> throw IOException("Starr rejected the code. Check or regenerate it.")
+                403 -> throw IOException("Access denied. Check Starr permissions (enable downloads in Starr Settings).")
+                400, 409 -> throw IOException("Starr could not complete the request. Check Radarr settings and try again.")
                 404 -> throw IOException("Starr API not found. Update Starr first.")
                 else -> throw IOException("Starr is unavailable. Check the address and try again.")
             }
@@ -124,7 +136,7 @@ object StarrClient {
                 while (true) {
                     val count = input.read(buffer)
                     if (count < 0) break
-                    if (output.size() + count > 32768) throw IOException("Invalid Starr response.")
+                    if (output.size() + count > maxBytes) throw IOException("Invalid Starr response.")
                     output.write(buffer, 0, count)
                 }
             }

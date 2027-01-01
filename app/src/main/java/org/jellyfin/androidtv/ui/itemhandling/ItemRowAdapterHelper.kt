@@ -249,7 +249,12 @@ fun ItemRowAdapter.retrieveUserViews(api: ApiClient, userViewsRepository: UserVi
 				transform = { item, _ -> BaseItemDtoBaseRowItem(item, staticHeight = true) }
 			)
 
-			if (filteredItems.isEmpty()) removeRow()
+			val showDiscover = includeStarrDiscover && StarrClient.hasConnection(starrContext,
+                GlobalContext.get().get<SessionRepository>().currentSession.value)
+            if (showDiscover) {
+                add(GridButtonBaseRowItem(GridButton(19001, "Discover", R.drawable.ic_starr_discover)))
+                itemsLoaded = size()
+            } else if (filteredItems.isEmpty()) removeRow()
 		}.fold(
 			onSuccess = { notifyRetrieveFinished() },
 			onFailure = { error -> notifyRetrieveFinished(error as? Exception) }

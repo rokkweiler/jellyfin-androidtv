@@ -139,6 +139,7 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
     private Runnable mClockLoop;
 
     BaseItemDto mBaseItem;
+    private org.jellyfin.androidtv.integration.starr.StarrFilm starrFilm;
 
     private final Lazy<org.jellyfin.sdk.api.client.ApiClient> api = inject(org.jellyfin.sdk.api.client.ApiClient.class);
     private final Lazy<UserPreferences> userPreferences = inject(UserPreferences.class);
@@ -221,7 +222,11 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
             return null;
         });
 
-        loadItem(mItemId);
+        String starrJson = getArguments().getString("StarrFilm");
+        if (starrJson != null) {
+            starrFilm = new org.jellyfin.androidtv.integration.starr.StarrFilm(starrJson);
+            mBaseItem = null;
+        } else loadItem(mItemId);
 
         return binding.getRoot();
     }
@@ -246,6 +251,11 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
     @Override
     public void onResume() {
         super.onResume();
+        if (starrFilm != null) {
+            if (mBaseItem == null) setBaseItem(starrFilm.toItem());
+            else backgroundService.getValue().setStarrBackground(starrFilm.getPosterUrl());
+            return;
+        }
 
         ClockBehavior clockBehavior = userPreferences.getValue().get(UserPreferences.Companion.getClockBehavior());
         if (clockBehavior == ClockBehavior.ALWAYS || clockBehavior == ClockBehavior.IN_MENUS) {
@@ -316,7 +326,7 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
 
     @Override
     public boolean onKey(View v, int keyCode, KeyEvent event) {
-        if (event.getAction() != KeyEvent.ACTION_UP) return false;
+        if (starrFilm != null || event.getAction() != KeyEvent.ACTION_UP) return false;
 
         if (mCurrentItem != null) {
             return keyProcessor.getValue().handleKey(keyCode, mCurrentItem, requireActivity());
@@ -442,8 +452,8 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
 
             mDetailsOverviewRow = new MyDetailsOverviewRow(item);
 
-            String primaryImageUrl = imageHelper.getValue().getLogoImageUrl(mBaseItem, 600);
-            if (primaryImageUrl == null) {
+            String primaryImageUrl = starrFilm != null ? starrFilm.getPosterUrl() : imageHelper.getValue().getLogoImageUrl(mBaseItem, 600);
+            if (primaryImageUrl == null && starrFilm == null) {
                 primaryImageUrl = imageHelper.getValue().getPrimaryImageUrl(mBaseItem, false, null, posterHeight);
             }
 
@@ -466,12 +476,13 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
                                 getString(R.string.lbl_directed_by),
                                 director != null ? director.getName() : getString(R.string.lbl_bracket_unknown));
                     }
-                    mDetailsOverviewRow.setInfoItem1(firstRow);
+                    mDetailsOverviewRow.setInfoItem1(starrFilm != null
+                        ? new InfoItem(starrFilm.getCast().isEmpty() ? "" : "Cast & crew", String.join(", ", starrFilm.getCast().subList(0, Math.min(5, starrFilm.getCast().size())))) : firstRow);
 
                     if ((item.getRunTimeTicks() != null && item.getRunTimeTicks() > 0) || item.getRunTimeTicks() != null) {
                         mDetailsOverviewRow.setInfoItem2(new InfoItem(getString(R.string.lbl_runs), getRunTime()));
                         ClockBehavior clockBehavior = userPreferences.getValue().get(UserPreferences.Companion.getClockBehavior());
-                        if (clockBehavior == ClockBehavior.ALWAYS || clockBehavior == ClockBehavior.IN_MENUS) {
+                        if (starrFilm == null && (clockBehavior == ClockBehavior.ALWAYS || clockBehavior == ClockBehavior.IN_MENUS)) {
                             mDetailsOverviewRow.setInfoItem3(new InfoItem(getString(R.string.lbl_ends), getEndTime()));
                         } else {
                             mDetailsOverviewRow.setInfoItem3(new InfoItem());
@@ -503,7 +514,7 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
             mRowsAdapter.add(detailsOverviewRow);
 
             updateInfo(detailsOverviewRow.getItem());
-            addAdditionalRows(mRowsAdapter);
+            if (starrFilm == null) addAdditionalRows(mRowsAdapter);
             if (mNativeRows != null) mNativeRows.bind(mRowsAdapter, mDorPresenter,
                     new ItemViewClickedListener(), new ItemViewSelectedListener());
 
@@ -514,7 +525,8 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
         if (!getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED)) return;
 
         mBaseItem = item;
-        backgroundService.getValue().setBackground(item);
+        if (starrFilm != null) backgroundService.getValue().setStarrBackground(starrFilm.getPosterUrl());
+        else backgroundService.getValue().setBackground(item);
         if (mBaseItem != null) {
             if (mChannelId != null) {
                 mBaseItem = JavaCompat.copyWithParentId(mBaseItem, mChannelId);
@@ -697,7 +709,18 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
     private void updateInfo(BaseItemDto item) {
         if (buttonTypeList.contains(item.getType())) {
             mDetailsOverviewRow.clearActions();
-            addButtons(BUTTON_SIZE);
+            if (starrFilm != null) {
+                TextUnderButton button = TextUnderButton.create(requireContext(), R.drawable.ic_starr_download, BUTTON_SIZE, 2,
+                        starrFilm.getInLibrary() ? "In library" : "Download", v -> {
+                            if (starrFilm.getInLibrary()) android.widget.Toast.makeText(requireContext(), "Already in Radarr", android.widget.Toast.LENGTH_SHORT).show();
+                            else org.jellyfin.androidtv.ui.starr.StarrDownloadActionsKt.showStarrDownloadDialog(this, starrFilm, (TextUnderButton) v);
+                        });
+                mDetailsOverviewRow.addAction(button);
+                if (starrFilm.getInLibrary()) {
+                    mDetailsOverviewRow.addAction(TextUnderButton.create(requireContext(), R.drawable.ic_play, BUTTON_SIZE, 2,
+                            "Open in Jellyfin", v -> org.jellyfin.androidtv.ui.starr.StarrDownloadActionsKt.openStarrLibraryFilm(this, starrFilm)));
+                }
+            } else addButtons(BUTTON_SIZE);
         }
 
         mLastUpdated = Instant.now();

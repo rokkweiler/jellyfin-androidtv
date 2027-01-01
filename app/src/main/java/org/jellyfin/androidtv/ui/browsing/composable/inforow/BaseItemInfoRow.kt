@@ -300,7 +300,7 @@ fun BaseItemInfoRow(
 		catch (_: Exception) { /* An unavailable optional integration must not break browsing. */ }
 	}
 	val content: @Composable () -> Unit = {
-		starr?.predicted?.let { score ->
+		(item.providerIds?.get("StarrDiscoverPrediction")?.toDoubleOrNull() ?: starr?.predicted)?.let { score ->
 			InfoRowItem(
 				icon = ImageVector.vectorResource(R.drawable.ic_starr_sparkles),
 				iconTint = Color(0xFFB39DFF),
