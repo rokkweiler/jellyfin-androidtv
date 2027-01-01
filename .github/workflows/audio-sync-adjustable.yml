@@ -1,0 +1,50 @@
+name: Adjustable audio sync APK
+on:
+  push:
+    branches: [audio-sync-adjustable]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-37.0'
+      - name: Build side-by-side debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jellyfin-audio-sync-adjustable
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: jellyfin-audio-sync-adjustable
+          path: apk
+      - name: Publish experimental APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mapfile -t apks < <(find apk -type f -name '*.apk')
+          test "${#apks[@]}" -eq 1
+          cp "${apks[0]}" jellyfin-audio-sync-adjustable.apk
+          gh release create audio-sync-adjustable-v0.20.3 jellyfin-audio-sync-adjustable.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Adjustable audio sync (v0.20.3)" --notes "Unofficial experimental build. Open Audio Sync during playback, use left/right for 25 ms steps (±2000 ms), press Back to hide the indicator. Remembers last offset locally. Installs alongside the official app and fixed-offset tests. Playback UI has not been verified on a TV."
