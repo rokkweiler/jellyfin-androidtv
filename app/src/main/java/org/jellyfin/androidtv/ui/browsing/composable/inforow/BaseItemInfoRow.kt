@@ -8,6 +8,16 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import org.jellyfin.androidtv.util.isHandheldDevice
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
+import org.jellyfin.androidtv.auth.repository.SessionRepository
+import org.jellyfin.androidtv.integration.starr.StarrClient
+import org.jellyfin.androidtv.integration.starr.StarrRatings
+import java.util.Locale
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -272,9 +282,31 @@ fun BaseItemInfoRow(
 ) {
 	val userPreferences = koinInject<UserPreferences>()
 
+	val context = LocalContext.current
+	val session by koinInject<SessionRepository>().currentSession.collectAsState()
+	val profile = StarrClient.profile(session)
+	val revision by StarrClient.revision.collectAsState()
+	val tmdb = if (item.type == BaseItemKind.MOVIE)
+		item.providerIds?.entries?.firstOrNull { it.key.equals("Tmdb", ignoreCase = true) }?.value?.toLongOrNull()
+	else null
+	var starr by remember(profile, revision, tmdb) { mutableStateOf<StarrRatings?>(null) }
+	LaunchedEffect(profile, revision, tmdb) {
+		if (profile == null || tmdb == null || tmdb <= 0) return@LaunchedEffect
+		val connection = StarrClient.load(context, profile) ?: return@LaunchedEffect
+		delay(180) // Do not query for every card while a remote quickly moves around a grid.
+		try { starr = StarrClient.ratings(connection, profile, tmdb) }
+		catch (e: CancellationException) { throw e }
+		catch (_: Exception) { /* An unavailable optional integration must not break browsing. */ }
+	}
 	val content: @Composable () -> Unit = {
 		item.communityRating?.let { InfoRowCommunityRating(it / 10f) }
 		item.criticRating?.let { InfoRowCriticRating(it / 100f) }
+		starr?.predicted?.let { score ->
+			InfoRowItem(contentDescription = "Starr predicted rating") { Text(String.format(Locale.US, "Starr %.1f/5", score)) }
+		}
+		starr?.personal?.let { score ->
+			InfoRowItem(contentDescription = "Your Starr rating") { Text(String.format(Locale.US, "You %.1f/5", score)) }
+		}
 
 		when (item.type) {
 			BaseItemKind.EPISODE -> {

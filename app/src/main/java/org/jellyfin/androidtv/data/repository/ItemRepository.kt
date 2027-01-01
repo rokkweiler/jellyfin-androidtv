@@ -19,6 +19,7 @@ object ItemRepository {
 		ItemFields.OVERVIEW,
 		ItemFields.PATH,
 		ItemFields.PRIMARY_IMAGE_ASPECT_RATIO,
+		ItemFields.PROVIDER_IDS,
 		ItemFields.TAGLINES,
 		ItemFields.TRICKPLAY,
 	)
@@ -33,5 +34,6 @@ object ItemRepository {
 		ItemFields.GENRES,
 		ItemFields.OVERVIEW,
 		ItemFields.PRIMARY_IMAGE_ASPECT_RATIO,
+		ItemFields.PROVIDER_IDS,
 	)
 }

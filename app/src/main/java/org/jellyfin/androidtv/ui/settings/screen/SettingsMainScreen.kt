@@ -75,6 +75,16 @@ fun SettingsMainScreen() {
 		}
 
 		item {
+			ListButton(
+				leadingContent = { Icon(painterResource(R.drawable.ic_star), contentDescription = null) },
+				headingContent = { Text("Starr") },
+				captionContent = { Text("Personal ratings and predictions") },
+				onClick = { router.push(Routes.STARR) },
+				modifier = Modifier.focusKey(Routes.STARR),
+			)
+		}
+
+		item {
 			AudioSyncUpdateButton()
 		}
 

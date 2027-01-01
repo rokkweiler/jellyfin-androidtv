@@ -4,6 +4,11 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
 import android.view.View
+import android.view.MotionEvent
+import android.view.ViewConfiguration
+import android.graphics.Rect
+import android.widget.HorizontalScrollView
+import kotlin.math.abs
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -32,6 +37,11 @@ class NativeTouchRowsView(context: Context) : ScrollView(context) {
     private var selected: OnItemViewSelectedListener? = null
     private val refresh = Runnable { reconcile() }
     private val observer = observer { removeCallbacks(refresh); post(refresh) }
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private var downX = 0f
+    private var downY = 0f
+    private var overCarousel = false
+    private var gestureAxis = 0 // undecided, horizontal, vertical
 
     init {
         isFillViewport = true
@@ -40,6 +50,46 @@ class NativeTouchRowsView(context: Context) : ScrollView(context) {
         descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         addView(column, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
+    private fun isOverHorizontal(view: View, rawX: Int, rawY: Int): Boolean {
+        val rect = Rect()
+        if (!view.getGlobalVisibleRect(rect) || !rect.contains(rawX, rawY)) return false
+        if (view is HorizontalScrollView || (view is RecyclerView && view.layoutManager?.canScrollHorizontally() == true))
+            return true
+        if (view is ViewGroup) for (i in 0 until view.childCount)
+            if (isOverHorizontal(view.getChildAt(i), rawX, rawY)) return true
+        return false
+    }
+
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.x
+                downY = event.y
+                gestureAxis = 0
+                overCarousel = isOverHorizontal(column, event.rawX.toInt(), event.rawY.toInt())
+                val intercepted = super.onInterceptTouchEvent(event)
+                // A previous vertical fling shouldn't steal a new carousel swipe.
+                return if (overCarousel) false else intercepted
+            }
+            MotionEvent.ACTION_MOVE -> if (overCarousel) {
+                if (gestureAxis == 0) {
+                    val dx = abs(event.x - downX)
+                    val dy = abs(event.y - downY)
+                    if (dx > touchSlop && dx >= dy) gestureAxis = 1
+                    else if (dy > touchSlop * 1.6f && dy > dx * 1.25f) gestureAxis = 2
+                    else if (maxOf(dx, dy) < touchSlop * 2.5f) return false
+                    else gestureAxis = if (dx >= dy * .8f) 1 else 2
+                }
+                if (gestureAxis == 1) return false
+            }
+            MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_UP -> {
+                gestureAxis = 0
+                overCarousel = false
+            }
+        }
+        return super.onInterceptTouchEvent(event)
+    }
+
     private fun dp(value: Int) = (value * resources.displayMetrics.density + .5f).toInt()
     private fun observer(onChange: () -> Unit) = object : ObjectAdapter.DataObserver() {
         override fun onChanged() = onChange()

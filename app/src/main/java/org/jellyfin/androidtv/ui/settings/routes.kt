@@ -5,6 +5,7 @@ import org.jellyfin.androidtv.preference.constant.HdrFormat
 import org.jellyfin.androidtv.ui.navigation.RouteComposable
 import org.jellyfin.androidtv.ui.settings.screen.SettingsDeveloperScreen
 import org.jellyfin.androidtv.ui.settings.screen.SettingsMainScreen
+import org.jellyfin.androidtv.ui.settings.screen.SettingsStarrScreen
 import org.jellyfin.androidtv.ui.settings.screen.SettingsTelemetryScreen
 import org.jellyfin.androidtv.ui.settings.screen.about.SettingsAboutScreen
 import org.jellyfin.androidtv.ui.settings.screen.authentication.SettingsAuthenticationAutoSignInScreen
@@ -64,6 +65,7 @@ import org.jellyfin.sdk.model.serializer.toUUIDOrNull
 
 object Routes {
 	const val MAIN = "/"
+	const val STARR = "/starr"
 	const val AUTHENTICATION = "/authentication"
 	const val AUTHENTICATION_FROM_LOGIN = "/authentication+login"
 	const val AUTHENTICATION_SERVER = "/authentication/server/{serverId}"
@@ -125,6 +127,9 @@ object Routes {
 val routes = mapOf<String, RouteComposable>(
 	Routes.MAIN to {
 		SettingsMainScreen()
+	},
+	Routes.STARR to {
+		SettingsStarrScreen()
 	},
 	Routes.AUTHENTICATION to {
 		SettingsAuthenticationScreen(false)

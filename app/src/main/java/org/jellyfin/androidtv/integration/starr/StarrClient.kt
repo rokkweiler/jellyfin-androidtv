@@ -1,0 +1,164 @@
+package org.jellyfin.androidtv.integration.starr
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withContext
+import org.jellyfin.androidtv.auth.repository.Session
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URI
+import java.net.URL
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/** No Jellyfin, Radarr, Plex or GitHub credentials are used for Starr requests. */
+class StarrConnection(val address: String, internal val code: String)
+data class StarrRatings(val personal: Double?, val predicted: Double?, val model: String?)
+
+object StarrClient {
+    private const val PREFS = "starr_connections"
+    private const val KEY_ALIAS = "starr_integration_v1"
+    private const val API = "/api/jellyfin/v1"
+    private val codePattern = Regex("[A-Za-z0-9_-]{43}")
+    val revision = MutableStateFlow(0)
+    private data class CacheEntry(val at: Long, val ratings: StarrRatings)
+    private val cache = LinkedHashMap<String, CacheEntry>()
+    fun profile(session: Session?): String? = session?.let { "${it.serverId}_${it.userId}" }
+
+    fun address(input: String): String {
+        val text = input.trim()
+        require(text.isNotBlank()) { "Enter the Starr server address." }
+        val explicitScheme = text.contains("://")
+        val uri = try { URI(if (explicitScheme) text else "http://$text") }
+            catch (_: Exception) { throw IllegalArgumentException("Enter a valid Starr server address.") }
+        require(uri.scheme in listOf("http", "https") && uri.host != null &&
+            uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null &&
+            uri.port in -1..65535 && uri.port != 0) { "Use an HTTP or HTTPS server address without credentials or a query." }
+        val port = if (!explicitScheme && uri.port == -1) 8787 else uri.port
+        return URI(uri.scheme, null, uri.host, port, uri.path.orEmpty().trimEnd('/'), null, null).toASCIIString()
+    }
+
+    fun connection(address: String, code: String): StarrConnection {
+        require(codePattern.matches(code.trim())) { "Enter the authentication code generated in Starr." }
+        return StarrConnection(this.address(address), code.trim())
+    }
+
+    @Synchronized private fun key(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
+            init(KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256).build())
+            generateKey()
+        }
+    }
+
+    private fun encrypt(value: String, profile: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        cipher.updateAAD(profile.toByteArray(Charsets.UTF_8))
+        return Base64.encodeToString(cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
+    }
+    private fun decrypt(value: String, profile: String): String {
+        val bytes = Base64.decode(value, Base64.NO_WRAP)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes.copyOfRange(0, 12)))
+        cipher.updateAAD(profile.toByteArray(Charsets.UTF_8))
+        return cipher.doFinal(bytes.copyOfRange(12, bytes.size)).toString(Charsets.UTF_8)
+    }
+
+    suspend fun load(context: Context, profile: String): StarrConnection? = withContext(Dispatchers.IO) {
+        runCatching {
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val address = prefs.getString("${profile}_address", null) ?: return@runCatching null
+            val encrypted = prefs.getString("${profile}_code", null) ?: return@runCatching null
+            connection(address, decrypt(encrypted, profile))
+        }.getOrNull()
+    }
+
+    suspend fun save(context: Context, profile: String, connection: StarrConnection) = withContext(Dispatchers.IO) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!prefs.edit().putString("${profile}_address", connection.address)
+                .putString("${profile}_code", encrypt(connection.code, profile)).commit())
+            throw IOException("Could not save the connection.")
+        synchronized(cache) { cache.clear() }
+        revision.value += 1
+    }
+    suspend fun disconnect(context: Context, profile: String) = withContext(Dispatchers.IO) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove("${profile}_address").remove("${profile}_code").commit()
+        synchronized(cache) { cache.clear() }
+        revision.value += 1
+    }
+
+    private fun request(connection: StarrConnection, path: String): JSONObject {
+        val http = URL(connection.address + API + path).openConnection() as HttpURLConnection
+        try {
+            http.instanceFollowRedirects = false
+            http.connectTimeout = 4000
+            http.readTimeout = 4000
+            http.useCaches = false
+            http.requestMethod = "GET"
+            http.setRequestProperty("Accept", "application/json")
+            http.setRequestProperty("Authorization", "Bearer ${connection.code}")
+            when (http.responseCode) {
+                200 -> Unit
+                401, 403 -> throw IOException("Starr rejected the code. Check or regenerate it.")
+                404 -> throw IOException("Starr API not found. Update Starr first.")
+                else -> throw IOException("Starr is unavailable. Check the address and try again.")
+            }
+            val output = ByteArrayOutputStream()
+            http.inputStream.use { input ->
+                val buffer = ByteArray(4096)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    if (output.size() + count > 32768) throw IOException("Invalid Starr response.")
+                    output.write(buffer, 0, count)
+                }
+            }
+            return JSONObject(output.toString("UTF-8"))
+        } finally {
+            http.disconnect()
+        }
+    }
+
+    suspend fun test(connection: StarrConnection) = withContext(Dispatchers.IO) {
+        val response = request(connection, "/status")
+        if (response.optString("service") != "Starr" || response.optInt("version") != 1)
+            throw IOException("This is not a compatible Starr server.")
+    }
+
+    private fun JSONObject.rating(name: String): Double? =
+        if (isNull(name)) null else optDouble(name).takeIf { it.isFinite() && it in 0.0..5.0 }
+
+    suspend fun ratings(connection: StarrConnection, profile: String, tmdb: Long): StarrRatings =
+        withContext(Dispatchers.IO) {
+            require(tmdb > 0)
+            val cacheKey = "$profile|${connection.address}|${revision.value}|$tmdb"
+            val now = android.os.SystemClock.elapsedRealtime()
+            synchronized(cache) {
+                cache[cacheKey]?.takeIf { now - it.at < 120_000 }?.let { return@withContext it.ratings }
+            }
+            val json = request(connection, "/movies/$tmdb/ratings")
+            if (json.optLong("tmdb_id", -1) != tmdb) throw IOException("Starr film ID mismatch.")
+            val result = StarrRatings(json.rating("personal_rating"), json.rating("predicted_rating"),
+                json.optString("model").takeUnless { it.isBlank() || it == "null" })
+            synchronized(cache) {
+                if (cache.size >= 256) cache.remove(cache.keys.first())
+                cache[cacheKey] = CacheEntry(now, result)
+            }
+            result
+        }
+}
