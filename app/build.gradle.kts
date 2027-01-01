@@ -5,6 +5,10 @@ plugins {
 	alias(libs.plugins.kotlin.serialization)
 }
 
+val syncBuildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+val syncKeystore = System.getenv("JELLYFIN_KEYSTORE")
+val syncKeyPassword = System.getenv("JELLYFIN_KEY_PASSWORD")
+
 android {
 	namespace = "org.jellyfin.androidtv"
 	compileSdk = libs.versions.android.compileSdk.get().toInt()
@@ -16,7 +20,8 @@ android {
 		// Release version
 		applicationId = namespace
 		versionName = project.getVersionName()
-		versionCode = getVersionCode(versionName!!)
+		versionCode = 1_000_000 + syncBuildNumber
+		versionName = "${versionName}-sync.$syncBuildNumber"
 	}
 
 	buildFeatures {
@@ -31,6 +36,15 @@ android {
 	}
 
 	signingConfigs {
+		if (syncKeystore != null && syncKeyPassword != null) {
+			create("syncUpdate") {
+				storeFile = file(syncKeystore)
+				storeType = "PKCS12"
+				storePassword = syncKeyPassword
+				keyAlias = "jellyfin"
+				keyPassword = syncKeyPassword
+			}
+		}
 		val keystoreFile = getProperty("keystore.file")
 		val keystorePassword = getProperty("keystore.password")
 		val signingKeyAlias = getProperty("signing.key.alias")
@@ -72,7 +86,8 @@ android {
 
 		debug {
 			// Use different application id to run release and debug at the same time
-			applicationIdSuffix = ".syncadjust"
+			applicationIdSuffix = ".audiosync"
+			if (syncKeystore != null && syncKeyPassword != null) signingConfig = signingConfigs.getByName("syncUpdate")
 
 			// Set package names used in various XML files
 			resValue("string", "app_id", namespace + applicationIdSuffix)
