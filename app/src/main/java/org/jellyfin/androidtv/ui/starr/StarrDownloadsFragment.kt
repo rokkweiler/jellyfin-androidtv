@@ -252,9 +252,17 @@ private fun DownloadPoster(
     }
     val actions = (if (variants.any { it.film != null }) listOf("Info") else emptyList()) +
         (if (variants.size > 1) listOf("Copies") else emptyList()) + listOf(if (item.paused) "Start" else "Stop", "Delete")
+    val context = LocalContext.current
     fun chooseCopy() {
-        val index = variants.indexOfFirst { it.hash == item.hash }.coerceAtLeast(0)
-        onVariant(variants[(index + 1) % variants.size])
+        val names = variants.mapIndexed { index, copy ->
+            val label = if (index == 0) "Current" else "Earlier $index"
+            "$label · ${(copy.progress * 100).toInt()}% · ${copy.status}\n${copy.name}"
+        }.toTypedArray()
+        AlertDialog.Builder(context).setTitle("Download copies")
+            .setSingleChoiceItems(names, variants.indexOfFirst { it.hash == item.hash }) { dialog, index ->
+                onVariant(variants[index])
+                dialog.dismiss()
+            }.setNegativeButton("Cancel", null).show()
     }
     fun activate() {
         if (!flipped) onOpen()

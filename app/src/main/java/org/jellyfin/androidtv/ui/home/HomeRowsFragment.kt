@@ -273,7 +273,7 @@ class HomeRowsFragment : TouchRowsFragment(), AudioEventListener, View.OnKeyList
 
 		//React to deletion
 		if (currentRow != null && currentItem != null && currentItem?.baseItem != null && currentItem!!.baseItem!!.id == dataRefreshService.lastDeletedItemId) {
-			(currentRow!!.adapter as? MutableObjectAdapter<Any>)?.remove(currentItem)
+			currentItem?.let { (currentRow?.adapter as? MutableObjectAdapter<Any>)?.remove(it) }
 			currentItem = null
 			dataRefreshService.lastDeletedItemId = null
 		}
