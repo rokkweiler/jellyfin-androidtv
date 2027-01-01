@@ -49,6 +49,7 @@ class MyDetailsOverviewRowPresenter(
 
 				binding.fdButtonRow.addView(button)
 			}
+			detailRowView.refreshHandheldMetadata()
 		}
 
 		fun setTitle(title: String?) {
@@ -61,6 +62,7 @@ class MyDetailsOverviewRowPresenter(
 
 		fun setInfoValue3(text: String?) {
 			binding.infoValue3.text = text
+			detailRowView.refreshHandheldMetadata()
 		}
 	}
 

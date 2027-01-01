@@ -12,6 +12,8 @@ import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageButton;
+import android.widget.FrameLayout;
+import android.widget.RelativeLayout;
 import android.widget.PopupMenu;
 import android.widget.PopupWindow;
 
@@ -53,6 +55,7 @@ import org.jellyfin.androidtv.ui.itemhandling.ItemRowAdapterHelperKt;
 import org.jellyfin.androidtv.ui.presentation.CardPresenter;
 import org.jellyfin.androidtv.ui.presentation.HorizontalGridPresenter;
 import org.jellyfin.androidtv.util.CoroutineUtils;
+import org.jellyfin.androidtv.util.DeviceModeKt;
 import org.jellyfin.androidtv.util.ImageHelper;
 import org.jellyfin.androidtv.util.InfoLayoutHelper;
 import org.jellyfin.androidtv.util.KeyProcessor;
@@ -94,6 +97,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
     private ImageType mImageType = ImageType.POSTER;
     private GridDirection mGridDirection = GridDirection.HORIZONTAL;
     private boolean determiningPosterSize = false;
+    private boolean handheld;
 
     private UUID mParentId;
     private BaseItemDto mFolder;
@@ -141,11 +145,12 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
 
 
         mActivity = getActivity();
+        handheld = DeviceModeKt.isHandheldDevice(requireContext());
 
         mFolder = Json.Default.decodeFromString(BaseItemDto.Companion.serializer(), getArguments().getString(Extras.Folder));
         mParentId = mFolder.getId();
         mainTitle = mFolder.getName();
-        mCardFocusScale = getResources().getFraction(R.fraction.card_scale_focus, 1, 1);
+        mCardFocusScale = handheld ? 1.0 : getResources().getFraction(R.fraction.card_scale_focus, 1, 1);
 
         sortOptions = new HashMap<>();
         {
@@ -188,6 +193,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
 
+        if (handheld) configureHandheldGrid();
         binding.title.setText(mainTitle);
         if (libraryPreferences != null) {
             showGrid();
@@ -205,9 +211,9 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
         mGridDirection = libraryPreferences.get(LibraryPreferences.Companion.getGridDirection());
 
         if (mGridDirection.equals(GridDirection.VERTICAL))
-            setGridPresenter(new VerticalGridPresenter(FocusHighlight.ZOOM_FACTOR_LARGE, false));
+            setGridPresenter(new VerticalGridPresenter(handheld ? FocusHighlight.ZOOM_FACTOR_NONE : FocusHighlight.ZOOM_FACTOR_LARGE, false));
         else
-            setGridPresenter(new HorizontalGridPresenter());
+            setGridPresenter(new HorizontalGridPresenter(handheld ? FocusHighlight.ZOOM_FACTOR_NONE : FocusHighlight.ZOOM_FACTOR_LARGE));
 
         setDefaultGridRowCols(mPosterSizeSetting, mImageType);
         setAutoCardGridValues();
@@ -216,9 +222,74 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
     }
 
     private void showGrid() {
+        if (handheld && binding.rowsFragment.getWidth() > 0 && binding.rowsFragment.getHeight() > 0) {
+            updateHandheldViewport(binding.rowsFragment.getWidth(), binding.rowsFragment.getHeight());
+        }
         createGrid();
         loadGrid();
         addTools();
+    }
+
+    private void configureHandheldGrid() {
+        int margin = Utils.convertDpToPixel(requireContext(), 12);
+        RelativeLayout.LayoutParams title = (RelativeLayout.LayoutParams) binding.title.getLayoutParams();
+        title.setMarginStart(margin);
+        title.topMargin = margin;
+        binding.title.setLayoutParams(title);
+        binding.title.setTextSize(24);
+        binding.npBug.setVisibility(View.GONE);
+
+        // Put the tools on their own line, not on top of ratings and metadata.
+        RelativeLayout.LayoutParams tools = (RelativeLayout.LayoutParams) binding.toolBar.getLayoutParams();
+        tools.addRule(RelativeLayout.BELOW, R.id.infoRow);
+        tools.width = ViewGroup.LayoutParams.MATCH_PARENT;
+        tools.setMarginStart(margin);
+        tools.setMarginEnd(margin);
+        binding.toolBar.setLayoutParams(tools);
+        RelativeLayout.LayoutParams rows = (RelativeLayout.LayoutParams) binding.rowsFragment.getLayoutParams();
+        rows.addRule(RelativeLayout.BELOW, R.id.toolBar);
+        binding.rowsFragment.setLayoutParams(rows);
+        binding.rowsFragment.setClipChildren(true);
+        binding.rowsFragment.setClipToPadding(true);
+        binding.statusText.setSingleLine(true);
+        binding.statusText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        RelativeLayout.LayoutParams status = (RelativeLayout.LayoutParams) binding.statusText.getLayoutParams();
+        status.addRule(RelativeLayout.START_OF, R.id.counter);
+        binding.statusText.setLayoutParams(status);
+
+        // React to rotation and real available content size, not full display pixels.
+        binding.rowsFragment.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (binding == null || binding.rowsFragment != v) return;
+            int width = right - left, height = bottom - top;
+            if (width <= 0 || height <= 0) return;
+            int previousWidth = mGridWidth, previousHeight = mGridHeight;
+            updateHandheldViewport(width, height);
+            if (mGridView != null && (previousWidth != mGridWidth || previousHeight != mGridHeight)) {
+                // Rebuild outside the current layout pass.
+                v.post(() -> {
+                    if (binding == null || binding.rowsFragment != v || !isAdded() || mGridView == null) return;
+                    unbindGrid();
+                    setDefaultGridRowCols(mPosterSizeSetting, mImageType);
+                    setAutoCardGridValues();
+                    mDirty = true;
+                    createGrid();
+                    loadGrid();
+                });
+            }
+        });
+    }
+
+    private void updateHandheldViewport(int width, int height) {
+        float density = getResources().getDisplayMetrics().density;
+        int newWidth = Math.max(1, (int) (width / density));
+        int newHeight = Math.max(1, (int) (height / density));
+        if (newWidth == mGridWidth && newHeight == mGridHeight) return;
+        mGridWidth = newWidth;
+        mGridHeight = newHeight;
+        if (mGridPresenter != null) {
+            setDefaultGridRowCols(mPosterSizeSetting, mImageType);
+            setAutoCardGridValues();
+        }
     }
 
     @Override
@@ -257,18 +328,27 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
             mGridView.setGravity(Gravity.CENTER_HORIZONTAL);
             mGridView.setPadding(mGridPaddingLeft, mGridPaddingTop, mGridPaddingLeft, mGridPaddingTop); // prevent initial card cutoffs
         }
+        if (handheld) {
+            mGridView.setPadding(mGridPaddingLeft, mGridPaddingTop, mGridPaddingLeft, mGridPaddingTop);
+            mGridView.setClipChildren(true);
+            mGridView.setClipToPadding(true);
+        }
         mGridView.setAnimateChildLayout(false);
         mGridView.setHorizontalSpacing(mGridItemSpacingHorizontal);
         mGridView.setVerticalSpacing(mGridItemSpacingVertical);
         mGridView.setFocusable(true);
         mGridView.setOnUnhandledKeyListener(event -> BrowseGridFragmentHelperKt.moveGridFocus(mGridView, event));
         binding.rowsFragment.removeAllViews();
-        binding.rowsFragment.addView(mGridViewHolder.view);
+        if (handheld) {
+            AxisLockedGridFrame frame = new AxisLockedGridFrame(requireContext(), mGridDirection == GridDirection.HORIZONTAL);
+            frame.addView(mGridViewHolder.view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            binding.rowsFragment.addView(frame, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        } else binding.rowsFragment.addView(mGridViewHolder.view);
 
         updateAdapter();
 
         // Focus the grid by default
-        mGridView.requestFocus();
+        if (!handheld) mGridView.requestFocus();
     }
 
     private void updateAdapter() {
@@ -432,6 +512,20 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
     }
 
     private void setDefaultGridRowCols(PosterSize posterSize, ImageType imageType) {
+        if (handheld && mGridPresenter instanceof VerticalGridPresenter) {
+            int targetHeight;
+            switch (posterSize) {
+                case SMALLEST: targetHeight = 84; break;
+                case SMALL: targetHeight = 115; break;
+                case MED: targetHeight = 155; break;
+                case LARGE: targetHeight = 210; break;
+                default: targetHeight = 280; break;
+            }
+            int targetWidth = Math.max(56, (int) getCardWidthBy(targetHeight, imageType, mFolder));
+            int columns = Math.max(1, (mGridWidth - 8) / (targetWidth + 8));
+            ((VerticalGridPresenter) mGridPresenter).setNumberOfColumns(columns);
+            return;
+        }
         // HINT: use uneven Rows/Cols if possible, so selected middle lines up with TV middle!
         if (mGridPresenter instanceof VerticalGridPresenter) {
             int numCols;
@@ -483,6 +577,26 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
     private void setAutoCardGridValues() {
         if (mGridPresenter == null) {
             Timber.e("Invalid presenter, cant calculate CardGridValues!");
+            return;
+        }
+        if (handheld) {
+            int gap = 8;
+            int height;
+            if (mGridPresenter instanceof HorizontalGridPresenter) {
+                int rows = ((HorizontalGridPresenter) mGridPresenter).getNumberOfRows();
+                height = Math.max(1, (mGridHeight - gap * (rows + 1)) / rows);
+                height = Math.min(height, Math.max(1, (int) getCardHeightBy(Math.max(1, mGridWidth - 2 * gap), mImageType, mFolder)));
+            } else {
+                int columns = ((VerticalGridPresenter) mGridPresenter).getNumberOfColumns();
+                int width = Math.max(1, (mGridWidth - gap * (columns + 1)) / columns);
+                height = Math.max(1, (int) getCardHeightBy(width, mImageType, mFolder));
+            }
+            if (mCardHeight != height) mDirty = true;
+            mCardHeight = height;
+            mGridItemSpacingHorizontal = Utils.convertDpToPixel(requireContext(), gap);
+            mGridItemSpacingVertical = mGridItemSpacingHorizontal;
+            mGridPaddingLeft = mGridItemSpacingHorizontal;
+            mGridPaddingTop = mGridItemSpacingHorizontal;
             return;
         }
         double cardScaling = Math.max(mCardFocusScale - 1.0, 0.0);
@@ -619,9 +733,9 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
             mGridDirection = gridDirection;
 
             if (mGridDirection.equals(GridDirection.VERTICAL) && (mGridPresenter == null || !(mGridPresenter instanceof VerticalGridPresenter))) {
-                setGridPresenter(new VerticalGridPresenter(FocusHighlight.ZOOM_FACTOR_LARGE, false));
+                setGridPresenter(new VerticalGridPresenter(handheld ? FocusHighlight.ZOOM_FACTOR_NONE : FocusHighlight.ZOOM_FACTOR_LARGE, false));
             } else if (mGridDirection.equals(GridDirection.HORIZONTAL) && (mGridPresenter == null || !(mGridPresenter instanceof HorizontalGridPresenter))) {
-                setGridPresenter(new HorizontalGridPresenter());
+                setGridPresenter(new HorizontalGridPresenter(handheld ? FocusHighlight.ZOOM_FACTOR_NONE : FocusHighlight.ZOOM_FACTOR_LARGE));
             }
             setDefaultGridRowCols(mPosterSizeSetting, mImageType);
             setAutoCardGridValues();
@@ -721,7 +835,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
                     }, 500);
                 } else if (mGridView != null) {
                     mGridView.setFocusable(true);
-                    mGridView.requestFocus();
+                    if (!handheld) mGridView.requestFocus();
                 }
             }
         });
@@ -945,7 +1059,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
     private final Runnable mDelayedSetItem = new Runnable() {
         @Override
         public void run() {
-            if (!getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED)) return;
+            if (!getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED) || binding == null || mCurrentItem == null) return;
 
             backgroundService.getValue().setBackground(mCurrentItem.getBaseItem());
             setItem(mCurrentItem);

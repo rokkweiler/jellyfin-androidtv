@@ -1,6 +1,7 @@
 package org.jellyfin.androidtv.ui
 
 import android.content.Context
+import android.content.res.Configuration
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.widget.RelativeLayout
@@ -10,6 +11,7 @@ import org.jellyfin.androidtv.preference.UserPreferences
 import org.jellyfin.androidtv.preference.constant.ClockBehavior
 import org.jellyfin.androidtv.ui.navigation.Destinations
 import org.jellyfin.androidtv.ui.navigation.NavigationRepository
+import org.jellyfin.androidtv.util.isHandheldDevice
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
@@ -39,10 +41,15 @@ class ClockUserView @JvmOverloads constructor(
 		}
 	}
 
+	override fun onConfigurationChanged(newConfig: Configuration) {
+		super.onConfigurationChanged(newConfig)
+		updateClockVisibility()
+	}
+
 	private fun updateClockVisibility() {
 		val showClock = userPreferences[UserPreferences.clockBehavior]
 
-		binding.clock.isVisible = when (showClock) {
+		binding.clock.isVisible = !(context.isHandheldDevice() && resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) && when (showClock) {
 			ClockBehavior.ALWAYS -> true
 			ClockBehavior.NEVER -> false
 			ClockBehavior.IN_VIDEO -> isVideoPlayer

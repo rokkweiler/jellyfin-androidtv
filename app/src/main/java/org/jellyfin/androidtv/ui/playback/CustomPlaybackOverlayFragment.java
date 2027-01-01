@@ -10,6 +10,8 @@ import android.os.AsyncTask;
 import android.os.Bundle;
 import android.os.Handler;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.ViewConfiguration;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -122,6 +124,10 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
 
     private boolean mFadeEnabled = false;
     private boolean mIsVisible = false;
+    private boolean handheldTouchTracking = false;
+    private boolean handheldTouchMoved = false;
+    private float handheldTouchX;
+    private float handheldTouchY;
     private boolean mPopupPanelVisible = false;
     private boolean navigating = false;
 
@@ -712,6 +718,40 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
         // when this fragment is being removed, the navigation away from it has already happened. going back here would
         // close whatever replaced it, such as a new player started by a remote play command
         if (!isRemoving()) closePlayer();
+    }
+
+    /** Reveal the existing transport overlay with a real screen tap.
+     *  Only intercept a gesture that starts while controls are hidden;
+     *  visible controls, chapter/guide panels and the skip button retain their own input.
+     */
+    public boolean handleHandheldTouch(MotionEvent event) {
+        if (binding == null || leanbackOverlayFragment == null || slideDown == null) return false;
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            handheldTouchTracking = !leanbackOverlayFragment.isControlsOverlayVisible()
+                    && !mGuideVisible && !mPopupPanelVisible && !binding.skipOverlay.getVisible();
+            handheldTouchMoved = false;
+            handheldTouchX = event.getX();
+            handheldTouchY = event.getY();
+            return handheldTouchTracking;
+        }
+        if (!handheldTouchTracking) return false;
+        int slop = ViewConfiguration.get(requireContext()).getScaledTouchSlop();
+        if (action == MotionEvent.ACTION_POINTER_DOWN
+                || Math.abs(event.getX() - handheldTouchX) > slop
+                || Math.abs(event.getY() - handheldTouchY) > slop)
+            handheldTouchMoved = true;
+        if (action == MotionEvent.ACTION_UP) {
+            handheldTouchTracking = false;
+            if (!handheldTouchMoved) {
+                leanbackOverlayFragment.setShouldShowOverlay(true);
+                leanbackOverlayFragment.showControlsOverlay(true);
+                if (mFadeEnabled) startFadeTimer();
+            }
+        } else if (action == MotionEvent.ACTION_CANCEL) {
+            handheldTouchTracking = false;
+        }
+        return true;
     }
 
     public void show() {
