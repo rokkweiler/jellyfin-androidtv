@@ -2,6 +2,10 @@ name: Signed Jellyfin Audio Sync
 on:
   push:
     branches: [audio-sync-updater]
+    paths-ignore:
+      - 'README.md'
+      - 'CONTRIBUTING.md'
+      - 'CHANGELOG.md'
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,6 +29,13 @@ jobs:
         uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools platforms;android-37.0'
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with:
+          cache-provider: basic
+          cache-read-only: ${{ github.ref != 'refs/heads/audio-sync-updater' }}
+          build-scan-publish: false
+          dependency-graph: disabled
       - name: Prepare permanent signing key
         id: signing
         env:
@@ -47,7 +58,7 @@ jobs:
           printf 'JELLYFIN_KEYSTORE=%s\nJELLYFIN_KEY_PASSWORD=%s\n' "$RUNNER_TEMP/jellyfin-signing.p12" "$password" >> "$GITHUB_ENV"
           echo "signed=true" >> "$GITHUB_OUTPUT"
       - name: Build APK
-        run: ./gradlew :app:assembleDebug --no-daemon
+        run: ./gradlew :app:assembleDebug --no-daemon --build-cache --no-configuration-cache --no-scan
       - name: Verify and prepare signed APK
         if: steps.signing.outputs.signed == 'true'
         run: |
