@@ -6,6 +6,7 @@ import android.widget.ImageView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -49,6 +51,7 @@ import org.jellyfin.androidtv.util.ImageHelper
 import org.jellyfin.androidtv.util.apiclient.JellyfinImage
 import org.jellyfin.androidtv.util.apiclient.getUrl
 import org.jellyfin.androidtv.util.getActivity
+import org.jellyfin.androidtv.util.isHandheldDevice
 import org.jellyfin.design.Tokens
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.model.api.BaseItemKind
@@ -103,14 +106,29 @@ class CardPresenter(
 				val item by _item.collectAsState()
 				val focused by _focused.collectAsState()
 
-				CardViewHolderContent(
-					item = item,
-					focused = focused,
-					showInfo = showInfo,
-					imageType = imageType,
-					staticHeight = staticHeight,
-					uniformAspect = uniformAspect,
-				)
+				// Leanback attaches the navigation listener to the outer ComposeView.
+				// Forward a genuine tap from its Compose content to that listener,
+				// rather than synthesizing a remote key for the currently focused card.
+				val tapModifier = if (composeView.context.isHandheldDevice()) {
+					Modifier.pointerInput(composeView, item) {
+						detectTapGestures(onTap = {
+							if (item != null) composeView.performClick()
+						})
+					}
+				} else Modifier
+
+				val content: @Composable () -> Unit = {
+					CardViewHolderContent(
+						item = item,
+						focused = focused,
+						showInfo = showInfo,
+						imageType = imageType,
+						staticHeight = staticHeight,
+						uniformAspect = uniformAspect,
+					)
+				}
+				if (composeView.context.isHandheldDevice()) Box(modifier = tapModifier, content = { content() })
+				else content()
 			}
 
 			_focused.value = view.isFocused

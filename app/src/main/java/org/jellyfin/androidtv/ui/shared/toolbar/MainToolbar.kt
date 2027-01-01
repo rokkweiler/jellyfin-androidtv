@@ -4,6 +4,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -14,6 +15,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +43,7 @@ import org.jellyfin.androidtv.ui.playback.MediaManager
 import org.jellyfin.androidtv.ui.settings.compat.SettingsViewModel
 import org.jellyfin.androidtv.util.apiclient.getUrl
 import org.jellyfin.androidtv.util.apiclient.primaryImage
+import org.jellyfin.androidtv.util.isHandheldDevice
 import org.jellyfin.sdk.api.client.ApiClient
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinActivityViewModel
@@ -81,6 +84,8 @@ private fun MainToolbar(
 	val sessionRepository = koinInject<SessionRepository>()
 	val settingsViewModel = koinActivityViewModel<SettingsViewModel>()
 	val activity = LocalActivity.current
+	val handheld = LocalContext.current.isHandheldDevice()
+	val touchTarget = if (handheld) Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp) else Modifier
 	val activeButtonColors = ButtonDefaults.colors(
 		containerColor = JellyfinTheme.colorScheme.buttonActive,
 		contentColor = JellyfinTheme.colorScheme.onButtonActive,
@@ -107,6 +112,7 @@ private fun MainToolbar(
 							activity?.finishAfterTransition()
 						}
 					},
+					modifier = touchTarget,
 					colors = if (activeButton == MainToolbarActiveButton.User) activeButtonColors else ButtonDefaults.colors(),
 					contentPadding = if (userImageVisible) PaddingValues(3.dp) else IconButtonDefaults.ContentPadding,
 				) {
@@ -119,7 +125,7 @@ private fun MainToolbar(
 					)
 				}
 
-				NowPlayingComposable(
+				if (!handheld) NowPlayingComposable(
 					onFocusableChange = {},
 				)
 			}
@@ -129,7 +135,28 @@ private fun MainToolbar(
 				modifier = Modifier
 					.focusRequester(focusRequester)
 			) {
-				ProvideTextStyle(JellyfinTheme.typography.default.copy(fontWeight = FontWeight.Bold)) {
+				if (handheld) {
+					IconButton(
+						onClick = {
+							if (activeButton != MainToolbarActiveButton.Home)
+								navigationRepository.navigate(Destinations.home, replace = true)
+						},
+						modifier = touchTarget,
+						colors = if (activeButton == MainToolbarActiveButton.Home) activeButtonColors else ButtonDefaults.colors(),
+					) {
+						Icon(ImageVector.vectorResource(R.drawable.ic_house), contentDescription = stringResource(R.string.lbl_home))
+					}
+					IconButton(
+						onClick = {
+							if (activeButton != MainToolbarActiveButton.Search)
+								navigationRepository.navigate(Destinations.search())
+						},
+						modifier = touchTarget,
+						colors = if (activeButton == MainToolbarActiveButton.Search) activeButtonColors else ButtonDefaults.colors(),
+					) {
+						Icon(ImageVector.vectorResource(R.drawable.ic_search), contentDescription = stringResource(R.string.lbl_search))
+					}
+				} else ProvideTextStyle(JellyfinTheme.typography.default.copy(fontWeight = FontWeight.Bold)) {
 					Button(
 						onClick = {
 							if (activeButton != MainToolbarActiveButton.Home) {
@@ -158,6 +185,7 @@ private fun MainToolbar(
 			ToolbarButtons {
 				IconButton(
 					onClick = { settingsViewModel.show() },
+					modifier = touchTarget,
 				) {
 					Icon(
 						imageVector = ImageVector.vectorResource(R.drawable.ic_settings),

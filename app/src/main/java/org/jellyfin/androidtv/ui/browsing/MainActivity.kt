@@ -6,6 +6,9 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.ui.Modifier
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
@@ -30,6 +33,7 @@ import org.jellyfin.androidtv.ui.screensaver.InAppScreensaver
 import org.jellyfin.androidtv.ui.settings.compat.MainActivitySettings
 import org.jellyfin.androidtv.ui.startup.StartupActivity
 import org.jellyfin.androidtv.util.applyTheme
+import org.jellyfin.androidtv.util.isHandheldDevice
 import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import timber.log.Timber
@@ -70,6 +74,7 @@ class MainActivity : FragmentActivity() {
 					AppBackground()
 					AppNavigationHost(
 						navigationRepository = navigationRepository,
+						modifier = if (isHandheldDevice()) Modifier.fillMaxSize().safeDrawingPadding() else Modifier,
 					)
 					InAppScreensaver()
 					MainActivitySettings()

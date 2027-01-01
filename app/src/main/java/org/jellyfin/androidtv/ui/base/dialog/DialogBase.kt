@@ -13,6 +13,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,10 +25,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import org.jellyfin.androidtv.ui.base.JellyfinTheme
 import org.jellyfin.androidtv.ui.base.interactionTracker
+import org.jellyfin.androidtv.util.isHandheldDevice
 
 @Composable
 fun DialogBase(
@@ -63,6 +66,7 @@ fun DialogBase(
 				modifier = modifier
 					.fillMaxSize()
 					.background(scrimColor.copy(alpha = scrimColor.alpha * alpha))
+					.then(if (LocalContext.current.isHandheldDevice()) Modifier.safeDrawingPadding() else Modifier)
 					.focusRequester(focusRequester)
 					.focusGroup()
 					.interactionTracker(),

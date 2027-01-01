@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -13,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -22,6 +24,7 @@ import org.jellyfin.androidtv.ui.base.JellyfinTheme
 import org.jellyfin.androidtv.ui.base.Text
 import org.jellyfin.androidtv.ui.composable.modifier.overscan
 import org.jellyfin.androidtv.ui.composable.rememberCurrentTime
+import org.jellyfin.androidtv.util.isHandheldDevice
 
 @Composable
 fun Logo(modifier: Modifier = Modifier) {
@@ -39,10 +42,12 @@ fun Toolbar(
 	center: @Composable () -> Unit = {},
 	end: @Composable () -> Unit = { ToolbarClock() },
 ) {
+	val handheld = LocalContext.current.isHandheldDevice()
 	ToolbarLayout(
-		modifier = modifier
-			.height(95.dp)
-			.overscan(),
+		modifier = modifier.then(
+			if (handheld) Modifier.height(64.dp).padding(horizontal = 8.dp)
+			else Modifier.height(95.dp).overscan()
+		),
 		start = start,
 		center = center,
 		end = end,
@@ -53,6 +58,8 @@ fun Toolbar(
 fun ToolbarClock(
 	modifier: Modifier = Modifier,
 ) {
+	// The system status bar already shows the time on phones.
+	if (LocalContext.current.isHandheldDevice()) return
 	val currentTime by rememberCurrentTime()
 	Text(
 		text = currentTime,
