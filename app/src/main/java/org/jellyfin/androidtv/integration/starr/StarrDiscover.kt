@@ -47,6 +47,7 @@ class StarrFilm(val json: String) {
         primaryImageAspectRatio = 2.0 / 3.0,
         providerIds = buildMap {
             put("Tmdb", id.toString())
+            put("StarrDiscover", "true")
             prediction?.let { put("StarrDiscoverPrediction", it.toString()) }
         },
     )

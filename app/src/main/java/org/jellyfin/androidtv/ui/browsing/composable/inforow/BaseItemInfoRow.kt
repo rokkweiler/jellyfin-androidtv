@@ -34,7 +34,6 @@ import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.preference.UserPreferences
 import org.jellyfin.androidtv.ui.base.Text
 import org.jellyfin.androidtv.ui.composable.getResolutionName
-import org.jellyfin.androidtv.util.TimeUtils
 import org.jellyfin.androidtv.util.sdk.getProgramSubText
 import org.jellyfin.androidtv.util.sdk.getSeasonEpisodeName
 import org.jellyfin.androidtv.util.sdk.isNew
@@ -80,7 +79,7 @@ fun InfoRowDate(
 			else -> null
 		}
 
-		BaseItemKind.SERIES -> item.productionYear?.toString()
+		BaseItemKind.MOVIE, BaseItemKind.SERIES -> (item.productionYear ?: item.premiereDate?.year)?.toString()
 
 		else -> when {
 			item.premiereDate != null -> item.premiereDate?.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
@@ -136,7 +135,10 @@ fun BaseItemInfoRowRuntime(
 		icon = ImageVector.vectorResource(id = R.drawable.ic_time),
 		contentDescription = null,
 	) {
-		Text(TimeUtils.formatMillis(runTime.inWholeMilliseconds))
+		val minutes = kotlin.math.ceil(runTime.inWholeMilliseconds.coerceAtLeast(0L) / 60000.0).toInt()
+		val hours = minutes / 60
+		Text(if (hours > 0) stringResource(R.string.runtime_hours_minutes, hours, minutes % 60)
+			else stringResource(R.string.runtime_minutes, minutes))
 	}
 }
 
@@ -287,7 +289,9 @@ fun BaseItemInfoRow(
 	val session by koinInject<SessionRepository>().currentSession.collectAsState()
 	val profile = StarrClient.profile(session)
 	val revision by StarrClient.revision.collectAsState()
-	val tmdb = if (item.type == BaseItemKind.MOVIE)
+	val isDiscover = item.providerIds?.containsKey("StarrDiscover") == true ||
+		item.providerIds?.containsKey("StarrDiscoverPrediction") == true
+	val tmdb = if (item.type == BaseItemKind.MOVIE && !isDiscover)
 		item.providerIds?.entries?.firstOrNull { it.key.equals("Tmdb", ignoreCase = true) }?.value?.toLongOrNull()
 	else null
 	var starr by remember(profile, revision, tmdb) { mutableStateOf<StarrRatings?>(null) }
@@ -307,10 +311,12 @@ fun BaseItemInfoRow(
 				contentDescription = "Starr predicted rating",
 			) { Text(String.format(Locale.US, "%.1f", score)) }
 		}
-		item.communityRating?.let { InfoRowCommunityRating(it / 10f) }
-		item.criticRating?.let { InfoRowCriticRating(it / 100f) }
-		starr?.personal?.let { score ->
-			InfoRowItem(contentDescription = "Your Starr rating") { Text(String.format(Locale.US, "You %.1f", score)) }
+		if (!isDiscover) {
+			item.communityRating?.let { InfoRowCommunityRating(it / 10f) }
+			item.criticRating?.let { InfoRowCriticRating(it / 100f) }
+			starr?.personal?.let { score ->
+				InfoRowItem(contentDescription = "Your Starr rating") { Text(String.format(Locale.US, "You %.1f", score)) }
+			}
 		}
 
 		when (item.type) {
