@@ -86,9 +86,11 @@ class AudioSyncAction(
         }
         dialog.setOnDismissListener {
             popup = null
-            overlay.setShouldShowOverlay(true)
-            overlay.setFading(true)
-            overlay.hideControlsOverlay(false)
+            if (overlay.isAdded && overlay.view != null) {
+                overlay.setShouldShowOverlay(true)
+                overlay.setFading(true)
+                overlay.hideControlsOverlay(false)
+            }
         }
         popup = dialog
         dialog.show()
