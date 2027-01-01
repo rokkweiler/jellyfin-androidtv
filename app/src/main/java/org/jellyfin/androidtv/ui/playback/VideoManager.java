@@ -232,7 +232,7 @@ public class VideoManager {
                     ArrayList<Renderer> out) {
                 super.buildVideoRenderers(rendererContext, extensionRendererMode, mediaCodecSelector,
                         enableDecoderFallback, eventHandler, eventListener, allowedVideoJoiningTimeMs, out);
-                // Prototype: delay video by 650 ms relative to the normal audio clock.
+                // Prototype: delay video by 250 ms relative to the normal audio clock.
                 // Retain the platform hardware decoder; leave audio and media timestamps untouched.
                 for (int i = 0; i < out.size(); i++) {
                     if (out.get(i).getClass() == MediaCodecVideoRenderer.class) {
@@ -247,7 +247,7 @@ public class VideoManager {
                         out.set(i, new MediaCodecVideoRenderer(builder) {
                             @Override
                             public void render(long positionUs, long elapsedRealtimeUs) throws ExoPlaybackException {
-                                super.render(positionUs - 650_000L, elapsedRealtimeUs);
+                                super.render(positionUs - 250_000L, elapsedRealtimeUs);
                             }
                         });
                         break;
