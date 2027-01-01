@@ -193,7 +193,9 @@ class HomeRowsFragment : TouchRowsFragment(), AudioEventListener, View.OnKeyList
 		grid.visibility = View.GONE
 		nativeRows = NativeTouchRowsView(requireContext()).also { rows ->
 			parent.addView(rows, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-			rows.bind(adapter, null, onItemViewClickedListener, onItemViewSelectedListener)
+			rows.bind(adapter, null,
+				onItemViewClickedListener as? OnItemViewClickedListener,
+				onItemViewSelectedListener as? OnItemViewSelectedListener)
 		}
 	}
 
