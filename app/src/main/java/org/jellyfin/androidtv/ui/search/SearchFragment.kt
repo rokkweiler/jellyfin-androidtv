@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import org.jellyfin.androidtv.ui.base.Text
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -49,6 +51,7 @@ class SearchFragment : Fragment() {
 		savedInstanceState: Bundle?
 	) = content {
 		val viewModel = koinViewModel<SearchViewModel>()
+        val results by viewModel.searchResultsFlow.collectAsState()
 		val searchFragmentDelegate = koinInject<SearchFragmentDelegate> { parametersOf(requireContext()) }
 		var query by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
 		val textInputFocusRequester = remember { FocusRequester() }
@@ -59,7 +62,7 @@ class SearchFragment : Fragment() {
 			val extraQuery = arguments?.getString(EXTRA_QUERY)
 			if (!extraQuery.isNullOrBlank()) {
 				query = query.copy(text = extraQuery)
-				viewModel.searchImmediately(extraQuery)
+				viewModel.searchImmediately(extraQuery, requireContext())
 				resultFocusRequester.requestFocus()
 			} else {
 				textInputFocusRequester.requestFocus()
@@ -84,7 +87,7 @@ class SearchFragment : Fragment() {
 					SearchVoiceInput(
 						onQueryChange = { query = query.copy(text = it) },
 						onQuerySubmit = {
-							viewModel.searchImmediately(query.text)
+							viewModel.searchImmediately(query.text, requireContext())
 							resultFocusRequester.requestFocus()
 						}
 					)
@@ -94,10 +97,10 @@ class SearchFragment : Fragment() {
 					query = query.text,
 					onQueryChange = {
 						query = query.copy(text = it)
-						viewModel.searchDebounced(query.text)
+						viewModel.searchDebounced(query.text, requireContext())
 					},
 					onQuerySubmit = {
-						viewModel.searchImmediately(query.text)
+						viewModel.searchImmediately(query.text, requireContext())
 						// Note: We MUST change the focus to somewhere else when the keyboard is submitted because some vendors (like Amazon)
 						// will otherwise just keep showing a (fullscreen) keyboard, soft-locking the app.
 						resultFocusRequester.requestFocus()
@@ -107,6 +110,10 @@ class SearchFragment : Fragment() {
 						.focusRequester(textInputFocusRequester),
 				)
 			}
+
+            if (results.catalogueUnavailable) {
+                Text("Starr search unavailable – check connection or update Starr.", modifier = Modifier.padding(horizontal = 24.dp))
+            }
 
 			// The leanback code has its own awful focus handling that doesn't work properly with Compose view inteop to workaround this
 			// issue we add custom behavior that only allows focus exit when the current selected row is the first one. Additionally when

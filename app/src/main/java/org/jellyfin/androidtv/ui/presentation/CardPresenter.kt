@@ -13,6 +13,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CancellationException
+import org.jellyfin.androidtv.integration.starr.StarrDiscover
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -331,10 +336,34 @@ private fun CardViewHolderContent(
 			image = {
 				if (item is org.jellyfin.androidtv.ui.home.HomePreviewItem && item.film == null) {
                     Text("More  ›", modifier = Modifier.align(Alignment.Center), textAlign = TextAlign.Center)
-                } else if (item is org.jellyfin.androidtv.ui.home.HomePreviewItem && item.film?.posterUrl != null) {
-                    coil3.compose.AsyncImage(model = item.film.posterUrl, imageLoader = koinInject<coil3.ImageLoader>(),
-                        contentDescription = item.film.title, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize())
+                } else if (item.baseItem?.type == BaseItemKind.MOVIE) {
+                    val api = koinInject<ApiClient>()
+                    val primary = if (item is org.jellyfin.androidtv.ui.home.HomePreviewItem) item.film?.posterUrl
+                        else image?.getUrl(api,
+                            maxWidth = with(localDensity) { size.width.roundToPx() },
+                            maxHeight = with(localDensity) { size.height.roundToPx() })
+                    val tmdb = item.baseItem?.providerIds?.entries?.firstOrNull { it.key.equals("Tmdb", true) }?.value?.toLongOrNull()
+                    var failed by remember(item, primary) { mutableStateOf(primary == null) }
+                    var backup by remember(item, primary) { mutableStateOf<String?>(null) }
+                    LaunchedEffect(item, primary, failed) {
+                        if (failed && tmdb != null && item !is org.jellyfin.androidtv.ui.home.HomePreviewItem) {
+                            backup = try { StarrDiscover.poster(context.applicationContext, tmdb) }
+                            catch (e: CancellationException) { throw e }
+                            catch (_: Exception) { null }
+                        }
+                    }
+                    val url = if (failed) backup else primary
+                    var backupFailed by remember(url) { mutableStateOf(false) }
+                    if (url == null || backupFailed) {
+                        Text(title.orEmpty(), modifier = Modifier.align(Alignment.Center).padding(10.dp),
+                            textAlign = TextAlign.Center, maxLines = 5, overflow = TextOverflow.Ellipsis)
+                    } else {
+                        coil3.compose.AsyncImage(
+                            model = url, imageLoader = koinInject<coil3.ImageLoader>(),
+                            contentDescription = title, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            onError = { if (!failed) failed = true else backupFailed = true },
+                            modifier = Modifier.fillMaxSize())
+                    }
                 } else if (image != null) {
 					val api = koinInject<ApiClient>()
 					AsyncImage(

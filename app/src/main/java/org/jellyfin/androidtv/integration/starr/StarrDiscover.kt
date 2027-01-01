@@ -95,6 +95,24 @@ object StarrDiscover {
         result
     }
 
+    suspend fun search(context: Context, query: String): List<StarrFilm> = withContext(Dispatchers.IO) {
+        if (query.length < 2) return@withContext emptyList()
+        val session = GlobalContext.get().get<SessionRepository>().currentSession.value
+        if (!StarrClient.hasConnection(context, session)) return@withContext emptyList()
+        val result = StarrClient.request(connection(context), "/search?q=" +
+            java.net.URLEncoder.encode(query.take(160), "UTF-8"), maxBytes = 2 * 1024 * 1024, timeout = 8000)
+        val films = result.getJSONArray("films")
+        (0 until films.length()).map { StarrFilm(films.getJSONObject(it).toString()) }
+    }
+
+    suspend fun poster(context: Context, id: Long): String? = withContext(Dispatchers.IO) {
+        val session = GlobalContext.get().get<SessionRepository>().currentSession.value
+        if (!StarrClient.hasConnection(context, session)) return@withContext null
+        StarrClient.request(connection(context), "/movies/$id/poster")
+            .optString("poster").takeIf { it.matches(Regex("/[A-Za-z0-9_.-]+")) }
+            ?.let { "https://image.tmdb.org/t/p/w500" + it }
+    }
+
     suspend fun people(context: Context, film: StarrFilm): JSONObject = withContext(Dispatchers.IO) {
         StarrClient.request(connection(context), "/movies/${film.id}/people", maxBytes = 256 * 1024, timeout = 30000)
     }

@@ -32,7 +32,7 @@ class SearchRepositoryImpl(
 	): Result<List<BaseItemDto>> = try {
 		var request = GetItemsRequest(
 			searchTerm = searchTerm,
-			limit = QUERY_LIMIT,
+			limit = if (itemTypes.contains(BaseItemKind.MOVIE)) 100 else QUERY_LIMIT,
 			imageTypeLimit = 1,
 			includeItemTypes = itemTypes,
 			fields = ItemRepository.itemFields,

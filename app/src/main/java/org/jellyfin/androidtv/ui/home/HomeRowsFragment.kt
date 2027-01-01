@@ -125,7 +125,7 @@ class HomeRowsFragment : TouchRowsFragment(), AudioEventListener, View.OnKeyList
             val previews = libraries.map { folder ->
                 val items = try {
                     api.itemsApi.getItems(GetItemsRequest(parentId = folder.id, limit = 15,
-                        fields = ItemRepository.browseFields, imageTypeLimit = 1, enableTotalRecordCount = false)).content.items
+                        fields = ItemRepository.browseFields, imageTypeLimit = 1, enableImages = true, enableTotalRecordCount = false)).content.items
                 } catch (e: CancellationException) { throw e }
                 catch (_: Exception) { emptyList() }
                 folder to items

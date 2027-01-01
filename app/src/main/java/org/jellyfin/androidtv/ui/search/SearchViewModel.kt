@@ -1,5 +1,8 @@
 package org.jellyfin.androidtv.ui.search
 
+import android.content.Context
+import kotlinx.coroutines.CancellationException
+import org.jellyfin.androidtv.integration.starr.StarrDiscover
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
@@ -42,12 +45,12 @@ class SearchViewModel(
 
 	private var previousQuery: String? = null
 
-	private val _searchResultsFlow = MutableStateFlow<Collection<SearchResultGroup>>(emptyList())
+	private val _searchResultsFlow = MutableStateFlow(SearchResults())
 	val searchResultsFlow = _searchResultsFlow.asStateFlow()
 
-	fun searchImmediately(query: String) = searchDebounced(query, 0.milliseconds)
+	fun searchImmediately(query: String, context: Context) = searchDebounced(query, context, 0.milliseconds)
 
-	fun searchDebounced(query: String, debounce: Duration = debounceDuration): Boolean {
+	fun searchDebounced(query: String, context: Context, debounce: Duration = debounceDuration): Boolean {
 		val trimmed = query.trim()
 		if (trimmed == previousQuery) return false
 		previousQuery = trimmed
@@ -55,14 +58,19 @@ class SearchViewModel(
 		searchJob?.cancel()
 
 		if (trimmed.isBlank()) {
-			_searchResultsFlow.value = emptyList()
+			_searchResultsFlow.value = SearchResults()
 			return true
 		}
 
 		searchJob = viewModelScope.launch {
 			delay(debounce)
 
-			_searchResultsFlow.value = groups.map { (stringRes, itemKinds) ->
+			val catalogue = async {
+                try { StarrDiscover.search(context.applicationContext, trimmed) to false }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { emptyList<org.jellyfin.androidtv.integration.starr.StarrFilm>() to true }
+            }
+            val library = groups.map { (stringRes, itemKinds) ->
 				async {
 					val result = searchRepository.search(trimmed, itemKinds)
 					val items = result.getOrNull().orEmpty()
@@ -70,6 +78,18 @@ class SearchViewModel(
 					SearchResultGroup(stringRes, items)
 				}
 			}.awaitAll()
+            _searchResultsFlow.value = SearchResults(library = library)
+            val (films, failed) = catalogue.await()
+            val movies = library.firstOrNull { it.labelRes == R.string.lbl_movies }?.items.orEmpty()
+            val ids = movies.mapNotNull { it.providerIds?.entries?.firstOrNull { e -> e.key.equals("Tmdb", true) }?.value?.toLongOrNull() }.toSet()
+            val unique = films.filterNot { film ->
+                film.id in ids || movies.any { movie ->
+                    movie.providerIds?.entries?.none { it.key.equals("Tmdb", true) } != false &&
+                        movie.name.equals(film.title, true) && movie.productionYear != null &&
+                        movie.productionYear == film.date.take(4).toIntOrNull()
+                }
+            }
+            _searchResultsFlow.value = SearchResults(library, unique, failed)
 		}
 
 		return true
