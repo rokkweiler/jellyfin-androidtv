@@ -648,6 +648,17 @@ fun ItemRowAdapter.retrieveItems(
 			)
 
 			if (itemsLoaded == 0) removeRow()
+            val ids = response.items.filter { it.type == BaseItemKind.MOVIE }.mapNotNull { item ->
+                item.providerIds?.entries?.firstOrNull { it.key.equals("Tmdb", true) }?.value?.toLongOrNull()
+            }
+            if (ids.isNotEmpty()) {
+                val session = GlobalContext.get().get<SessionRepository>().currentSession.value
+                ProcessLifecycleOwner.get().lifecycleScope.launch {
+                    try { StarrClient.prefetchRatings(starrContext, session, ids) }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (_: Exception) { /* Browsing works without Starr. */ }
+                }
+            }
 		}.fold(
 			onSuccess = { if (generation == retrievalGeneration) notifyRetrieveFinished() },
 			onFailure = { error -> if (generation == retrievalGeneration) notifyRetrieveFinished(error as? Exception) }

@@ -18,6 +18,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
@@ -400,6 +401,7 @@ private fun CardViewHolderContent(
 			},
 			modifier = Modifier
 				.size(size)
+                .then(if (focused) Modifier.shadow(6.dp, JellyfinTheme.shapes.medium, clip = false) else Modifier)
 		)
 	}
 

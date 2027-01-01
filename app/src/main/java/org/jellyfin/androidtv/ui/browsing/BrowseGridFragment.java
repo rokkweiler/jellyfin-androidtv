@@ -102,6 +102,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
     private GridDirection mGridDirection = GridDirection.HORIZONTAL;
     private boolean determiningPosterSize = false;
     private boolean handheld;
+    private boolean sharedToolbar() { return getArguments() != null && getArguments().getBoolean("MainFilmsTab"); }
 
     private UUID mParentId;
     private BaseItemDto mFolder;
@@ -133,7 +134,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
     private int mCardsScreenStride = 0;
     private double mCardFocusScale = 1.15; // 115%, just a default we use the resource card_scale_focus otherwise
     private final int MIN_NUM_CARDS = 5; // minimum number of visible cards we allow, this results in more empty space
-    private final double CARD_SPACING_PCT = 1.0; // 100% expressed as relative to the padding_left/top, which depends on the mCardFocusScale and AspectRatio
+    private final double CARD_SPACING_PCT = 1.18; // 100% expressed as relative to the padding_left/top, which depends on the mCardFocusScale and AspectRatio
     private final double CARD_SPACING_HORIZONTAL_BANNER_PCT = 0.5; // 50% allow horizontal card overlapping for banners, otherwise spacing is too large
     private final int VIEW_SELECT_UPDATE_DELAY = 250; // delay in ms until we update the top-row info for a selected item
 
@@ -148,7 +149,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
         // top + bottom in dp, elements scale with density so adjust accordingly
         mGridHeight = Math.round(display.heightPixels / getResources().getDisplayMetrics().density - 130.6f);
         mGridWidth = Math.round(display.widthPixels / getResources().getDisplayMetrics().density);
-        if (getArguments().getBoolean("MainFilmsTab")) mGridHeight = Math.max(100, mGridHeight - 95);
+        if (sharedToolbar()) mGridHeight = Math.max(100, mGridHeight - 32);
 
 
         mActivity = getActivity();
@@ -202,6 +203,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
         super.onViewCreated(view, savedInstanceState);
 
         if (handheld) configureHandheldGrid();
+        configureCompactGrid();
         binding.title.setText(mainTitle);
         if (libraryPreferences != null) {
             showGrid();
@@ -236,6 +238,58 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
         createGrid();
         loadGrid();
         addTools();
+    }
+
+    private void configureCompactGrid() {
+        binding.statusText.setVisibility(View.GONE);
+        binding.counter.setVisibility(View.GONE);
+        RelativeLayout.LayoutParams rows = (RelativeLayout.LayoutParams) binding.rowsFragment.getLayoutParams();
+        rows.removeRule(RelativeLayout.ABOVE);
+        rows.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+        rows.bottomMargin = Utils.convertDpToPixel(requireContext(), 4);
+        if (sharedToolbar()) {
+            binding.clock.setVisibility(View.GONE);
+            binding.npBug.setVisibility(View.GONE);
+            binding.toolBar.setVisibility(View.GONE);
+            RelativeLayout.LayoutParams title = (RelativeLayout.LayoutParams) binding.title.getLayoutParams();
+            title.removeRule(RelativeLayout.START_OF);
+            title.setMarginStart(Utils.convertDpToPixel(requireContext(), handheld ? 10 : 24));
+            title.setMarginEnd(Utils.convertDpToPixel(requireContext(), handheld ? 10 : 24));
+            title.topMargin = 0;
+            binding.title.setMinHeight(0);
+            binding.title.setLayoutParams(title);
+            RelativeLayout.LayoutParams info = (RelativeLayout.LayoutParams) binding.infoRow.getLayoutParams();
+            info.removeRule(RelativeLayout.START_OF);
+            info.topMargin = Utils.convertDpToPixel(requireContext(), 2);
+            binding.infoRow.setMinimumHeight(0);
+            binding.infoRow.setLayoutParams(info);
+            rows.addRule(RelativeLayout.BELOW, R.id.infoRow);
+            rows.topMargin = Utils.convertDpToPixel(requireContext(), 3);
+        }
+        binding.rowsFragment.setLayoutParams(rows);
+        if (!handheld) {
+            binding.getRoot().setClipChildren(false);
+            binding.rowsFragment.setClipChildren(false);
+            binding.rowsFragment.setClipToPadding(false);
+            binding.rowsFragment.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                if (binding == null || binding.rowsFragment != v || right <= left || bottom <= top) return;
+                float density = getResources().getDisplayMetrics().density;
+                int width = Math.max(1, (int)((right - left) / density));
+                int height = Math.max(1, (int)((bottom - top) / density));
+                if (width == mGridWidth && height == mGridHeight) return;
+                mGridWidth = width;
+                mGridHeight = height;
+                if (mGridView != null) v.post(() -> {
+                    if (binding == null || binding.rowsFragment != v || !isAdded() || mGridView == null) return;
+                    unbindGrid();
+                    setDefaultGridRowCols(mPosterSizeSetting, mImageType);
+                    setAutoCardGridValues();
+                    mDirty = true;
+                    createGrid();
+                    loadGrid();
+                });
+            });
+        }
     }
 
     private void configureHandheldGrid() {
@@ -329,6 +383,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
 
     @Override
     public void onDestroyView() {
+        BrowseGridFragmentHelperKt.clearLibraryToolbar(this);
         super.onDestroyView();
 
         unbindGrid();
@@ -362,7 +417,8 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
             mGridView.setGravity(Gravity.CENTER_VERTICAL);
             ViewGroup.MarginLayoutParams titleMargin = (ViewGroup.MarginLayoutParams) binding.title.getLayoutParams();
             ViewGroup.MarginLayoutParams clockMargin = (ViewGroup.MarginLayoutParams) binding.clock.getLayoutParams();
-            mGridView.setPadding(titleMargin.getMarginStart(), mGridPaddingTop, clockMargin.getMarginEnd(), mGridPaddingTop); // prevent initial card cutoffs
+            int inset = Math.max(mGridPaddingLeft, Utils.convertDpToPixel(requireContext(), 14));
+            mGridView.setPadding(inset, mGridPaddingTop, inset, mGridPaddingTop); // leave room for scaled edge posters
         } else if (mGridViewHolder instanceof VerticalGridPresenter.ViewHolder) {
             mGridView = ((VerticalGridPresenter.ViewHolder) mGridViewHolder).getGridView();
             mGridView.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -373,6 +429,8 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
             mGridView.setClipChildren(true);
             mGridView.setClipToPadding(true);
         }
+        mGridView.setClipChildren(false);
+        mGridView.setClipToPadding(false);
         mGridView.setAnimateChildLayout(false);
         mGridView.setHorizontalSpacing(mGridItemSpacingHorizontal);
         mGridView.setVerticalSpacing(mGridItemSpacingVertical);
@@ -490,7 +548,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
         }
         gridPresenter.setOnItemViewSelectedListener(mRowSelectedListener);
         gridPresenter.setOnItemViewClickedListener(mClickedListener);
-        gridPresenter.setShadowEnabled(false);
+        gridPresenter.setShadowEnabled(!handheld);
         mGridPresenter = gridPresenter;
     }
 
@@ -503,7 +561,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
         }
         gridPresenter.setOnItemViewSelectedListener(mRowSelectedListener);
         gridPresenter.setOnItemViewClickedListener(mClickedListener);
-        gridPresenter.setShadowEnabled(false);
+        gridPresenter.setShadowEnabled(!handheld);
         mGridPresenter = gridPresenter;
     }
 
@@ -721,7 +779,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
             return;
         }
         if (handheld) {
-            int gap = 8;
+            int gap = 10;
             int height;
             if (mGridPresenter instanceof HorizontalGridPresenter) {
                 int rows = ((HorizontalGridPresenter) mGridPresenter).getNumberOfRows();
@@ -855,6 +913,17 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
     @Override
     public void onResume() {
         super.onResume();
+        refreshLibrarySettings();
+    }
+
+    @Override public void onPause() {
+        BrowseGridFragmentHelperKt.clearLibraryToolbar(this);
+        super.onPause();
+    }
+
+    public void refreshLibrarySettings() {
+        if (binding == null) return;
+        publishSharedToolbar();
 
         if (libraryPreferences == null) {
             justLoaded = false;
@@ -960,15 +1029,16 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
             public void onResponse() {
                 if (!isActive()) return;
                 setStatusText(mFolder.getName());
+                publishSharedToolbar();
                 if (handheld && mAdapter.size() > 0 && (mCurrentItem == null || mAdapter.indexOf(mCurrentItem) < 0)) {
                     selectTouchItem(0, null, mAdapter.get(0));
                 } else if (mCurrentItem == null) { // don't mess-up pos via loadMoreItemsIfNeeded
                     setItem(null);
                     updateCounter(mAdapter.getTotalItems() > 0 ? 1 : 0);
                 }
-                mLetterButton.setVisibility(!mAdapter.isStarrSort() && ItemSortBy.SORT_NAME.equals(mAdapter.getSortBy()) ? View.VISIBLE : View.GONE);
+                if (mLetterButton != null) mLetterButton.setVisibility(!mAdapter.isStarrSort() && ItemSortBy.SORT_NAME.equals(mAdapter.getSortBy()) ? View.VISIBLE : View.GONE);
                 if (mAdapter.getItemsLoaded() == 0) {
-                    binding.toolBar.requestFocus();
+                    if (!sharedToolbar()) binding.toolBar.requestFocus();
                     if (mGridView != null) mGridView.setFocusable(false);
                     mHandler.postDelayed(() -> {
                         if (!getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED))
@@ -1014,7 +1084,61 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
         });
     }
 
+    private void publishSharedToolbar() {
+        if (!sharedToolbar() || mAdapter == null || mRowDef == null || mAdapter.getFilters() == null || !isResumed()) return;
+        BrowseGridFragmentHelperKt.publishLibraryToolbar(this, mFolder.getId(), mFolder.getName(),
+                mFolder.getDisplayPreferencesId(), mRowDef.getQueryType() == QueryType.Items,
+                mAdapter.getFilters().isUnwatchedOnly(), mAdapter.getFilters().isFavoriteOnly());
+    }
+
+    public void showSharedSort() {
+        if (binding == null || mAdapter == null) return;
+        java.util.List<SortOption> options = new java.util.ArrayList<>(sortOptions.values());
+        String[] labels = new String[options.size()];
+        for (int i = 0; i < options.size(); i++) labels[i] = options.get(i).name;
+        new android.app.AlertDialog.Builder(requireContext())
+                .setTitle(R.string.lbl_sort_by)
+                .setSingleChoiceItems(labels, options.indexOf(currentSortOption()), (dialog, which) -> {
+                    mAdapter.setSortBy(options.get(which));
+                    mCurrentItem = null;
+                    mSelectedPosition = -1;
+                    if (mTouchGrid != null) mTouchGrid.scrollToPosition(0);
+                    if (mGridView != null) mGridView.setSelectedPosition(0);
+                    mAdapter.Retrieve();
+                    updateDisplayPrefs();
+                    dialog.dismiss();
+                })
+                .setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    public void toggleSharedUnwatched() {
+        if (mAdapter == null || binding == null) return;
+        FilterOptions filters = mAdapter.getFilters();
+        if (filters == null) filters = new FilterOptions();
+        filters.setUnwatchedOnly(!filters.isUnwatchedOnly());
+        mAdapter.setFilters(filters);
+        publishSharedToolbar();
+        mAdapter.Retrieve();
+        updateDisplayPrefs();
+    }
+
+    public void toggleSharedFavorite() {
+        if (mAdapter == null || binding == null) return;
+        FilterOptions filters = mAdapter.getFilters();
+        if (filters == null) filters = new FilterOptions();
+        filters.setFavoriteOnly(!filters.isFavoriteOnly());
+        mAdapter.setFilters(filters);
+        publishSharedToolbar();
+        mAdapter.Retrieve();
+        updateDisplayPrefs();
+    }
+
     private void addTools() {
+        if (sharedToolbar()) {
+            binding.toolBar.setVisibility(View.GONE);
+            publishSharedToolbar();
+            return;
+        }
         //Add tools
         int size = Utils.convertDpToPixel(requireContext(), 26);
 

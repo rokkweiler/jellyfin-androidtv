@@ -91,6 +91,8 @@ private fun MainToolbar(
 	val mediaManager = koinInject<MediaManager>()
 	val sessionRepository = koinInject<SessionRepository>()
 	val settingsViewModel = koinActivityViewModel<SettingsViewModel>()
+    val library by settingsViewModel.library.collectAsState()
+    val controls = library?.takeIf { activeButton is MainToolbarActiveButton.Library && it.id == activeButton.id }
 	val activity = LocalActivity.current
 	val context = LocalContext.current
 	val handheld = context.isHandheldDevice()
@@ -107,43 +109,10 @@ private fun MainToolbar(
 		modifier = Modifier
 			.focusRestorer(focusRequester)
 			.focusGroup(),
-		start = {
-			ToolbarButtons {
-				val userImagePainter = rememberAsyncImagePainter(userImage)
-				val userImageState by userImagePainter.state.collectAsState()
-				val userImageVisible = userImageState is AsyncImagePainter.State.Success
-
-				IconButton(
-					onClick = {
-						if (activeButton != MainToolbarActiveButton.User) {
-							mediaManager.clearAudioQueue()
-							sessionRepository.destroyCurrentSession()
-
-							// Open login activity
-							activity?.startActivity(ActivityDestinations.startup(activity))
-							activity?.finishAfterTransition()
-						}
-					},
-					modifier = touchTarget,
-					colors = if (activeButton == MainToolbarActiveButton.User) activeButtonColors else ButtonDefaults.colors(),
-					contentPadding = if (userImageVisible) PaddingValues(3.dp) else IconButtonDefaults.ContentPadding,
-				) {
-					ProfilePicture(
-						url = userImage,
-						contentDescription = stringResource(R.string.lbl_switch_user),
-						modifier = Modifier
-							.aspectRatio(1f)
-							.clip(IconButtonDefaults.Shape)
-					)
-				}
-
-				if (!handheld) NowPlayingComposable(
-					onFocusableChange = {},
-				)
-			}
-		},
+		start = {},
+        balanced = false,
         center = {
-            val libraries = rememberLibraryTabs()
+            val libraries = if (tabState == null) rememberLibraryTabs() else emptyList()
             val tabList = tabState?.tabs ?: (listOf(MainToolbarActiveButton.Home) + libraries +
                 (if (showDiscover) listOf(MainToolbarActiveButton.Discover, MainToolbarActiveButton.Downloads) else emptyList()) +
                 MainToolbarActiveButton.Search)
@@ -182,7 +151,22 @@ private fun MainToolbar(
             }
         },
 		end = {
-			ToolbarButtons {
+			ToolbarButtons(spacing = if (handheld) 0.dp else 3.dp) {
+                controls?.let { current ->
+                    IconButton(onClick = { current.fragment.showSharedSort() }, modifier = Modifier.sizeIn(minWidth = 32.dp)) {
+                        Icon(ImageVector.vectorResource(R.drawable.ic_sort), contentDescription = stringResource(R.string.lbl_sort_by))
+                    }
+                    if (current.supportsUnwatched) IconButton(onClick = { current.fragment.toggleSharedUnwatched() },
+                        colors = if (current.unwatched) activeButtonColors else ButtonDefaults.colors(),
+                        modifier = Modifier.sizeIn(minWidth = 32.dp)) {
+                        Icon(ImageVector.vectorResource(R.drawable.ic_unwatch), contentDescription = stringResource(R.string.lbl_unwatched))
+                    }
+                    IconButton(onClick = { current.fragment.toggleSharedFavorite() },
+                        colors = if (current.favorite) activeButtonColors else ButtonDefaults.colors(),
+                        modifier = Modifier.sizeIn(minWidth = 32.dp)) {
+                        Icon(ImageVector.vectorResource(R.drawable.ic_heart), contentDescription = stringResource(R.string.lbl_favorite))
+                    }
+                }
 				IconButton(
 					onClick = { settingsViewModel.show() },
 					modifier = touchTarget,
@@ -193,7 +177,7 @@ private fun MainToolbar(
 					)
 				}
 
-				ToolbarClock()
+				if (controls == null) ToolbarClock()
 			}
 		}
 	)

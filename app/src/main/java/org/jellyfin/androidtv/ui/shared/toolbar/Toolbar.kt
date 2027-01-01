@@ -38,6 +38,7 @@ fun Logo(modifier: Modifier = Modifier) {
 @Composable
 fun Toolbar(
 	modifier: Modifier = Modifier,
+    balanced: Boolean = true,
 	start: @Composable () -> Unit = { Logo() },
 	center: @Composable () -> Unit = {},
 	end: @Composable () -> Unit = { ToolbarClock() },
@@ -48,6 +49,7 @@ fun Toolbar(
 			if (handheld) Modifier.height(64.dp).padding(horizontal = 8.dp)
 			else Modifier.height(95.dp).overscan()
 		),
+		balanced = balanced,
 		start = start,
 		center = center,
 		end = end,
@@ -72,11 +74,12 @@ fun ToolbarClock(
 @Composable
 fun ToolbarLayout(
 	modifier: Modifier = Modifier,
+    balanced: Boolean = true,
 	start: @Composable () -> Unit = {},
 	center: @Composable () -> Unit = {},
 	end: @Composable () -> Unit = {},
 ) = SubcomposeLayout(modifier = modifier) { constraints ->
-	val sideConstraints = constraints.copy(minWidth = 0, maxWidth = constraints.maxWidth / 3, minHeight = 0)
+	val sideConstraints = constraints.copy(minWidth = 0, maxWidth = if (balanced) constraints.maxWidth / 3 else constraints.maxWidth / 2, minHeight = 0)
 	val startPlaceables = subcompose("start", content = start).map { it.measure(sideConstraints) }
 	val endPlaceables = subcompose("end", content = end).map { it.measure(sideConstraints) }
 
@@ -85,7 +88,9 @@ fun ToolbarLayout(
 		endPlaceables.maxOfOrNull { it.width } ?: 0,
 	)
 
-	val centerWidth = (constraints.maxWidth - 2 * sideWidth).coerceAtLeast(0)
+	val startWidth = startPlaceables.maxOfOrNull { it.width } ?: 0
+    val endWidth = endPlaceables.maxOfOrNull { it.width } ?: 0
+    val centerWidth = (constraints.maxWidth - if (balanced) 2 * sideWidth else startWidth + endWidth).coerceAtLeast(0)
 	val centerPlaceables = subcompose("center", content = center)
 		.map { it.measure(constraints.copy(minWidth = 0, maxWidth = centerWidth)) }
 
@@ -97,7 +102,7 @@ fun ToolbarLayout(
 
 	layout(constraints.maxWidth, height) {
 		startPlaceables.forEach { it.placeRelative(0, (height - it.height) / 2) }
-		centerPlaceables.forEach { it.place((constraints.maxWidth - it.width) / 2, (height - it.height) / 2) }
+		centerPlaceables.forEach { it.place(if (balanced) (constraints.maxWidth - it.width) / 2 else startWidth + (centerWidth - it.width) / 2, (height - it.height) / 2) }
 		endPlaceables.forEach { it.placeRelative(constraints.maxWidth - it.width, (height - it.height) / 2) }
 	}
 }

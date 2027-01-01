@@ -76,3 +76,18 @@ fun BrowseGridFragment.addSettings(
 		}
 	}
 }
+
+
+private fun BrowseGridFragment.settingsModel() =
+    androidx.lifecycle.ViewModelProvider(requireActivity())[org.jellyfin.androidtv.ui.settings.compat.SettingsViewModel::class.java]
+
+fun BrowseGridFragment.publishLibraryToolbar(itemId: UUID, name: String?, preferencesId: String?,
+    supportsUnwatched: Boolean, unwatched: Boolean, favorite: Boolean) {
+    if (!isAdded) return
+    settingsModel().setLibrary(org.jellyfin.androidtv.ui.settings.compat.LibraryToolbarContext(
+        this, itemId.toString(), name.orEmpty(), preferencesId, supportsUnwatched, unwatched, favorite))
+}
+
+fun BrowseGridFragment.clearLibraryToolbar() {
+    if (isAdded) settingsModel().clearLibrary(this)
+}

@@ -26,6 +26,13 @@ import kotlinx.coroutines.launch
 import org.jellyfin.androidtv.auth.repository.SessionRepository
 import org.jellyfin.androidtv.auth.repository.UserRepository
 import org.jellyfin.androidtv.integration.LeanbackChannelWorker
+import org.jellyfin.androidtv.integration.starr.StarrClient
+import org.jellyfin.sdk.api.client.ApiClient
+import org.jellyfin.sdk.api.client.extensions.itemsApi
+import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.ItemFields
+import org.jellyfin.sdk.model.api.request.GetItemsRequest
+import kotlinx.coroutines.CancellationException
 import org.jellyfin.androidtv.ui.InteractionTrackerViewModel
 import org.jellyfin.androidtv.ui.background.AppBackground
 import org.jellyfin.androidtv.ui.base.JellyfinTheme
@@ -48,6 +55,7 @@ class MainActivity : FragmentActivity() {
 	private val userRepository by inject<UserRepository>()
 	private val interactionTrackerViewModel by viewModel<InteractionTrackerViewModel>()
 	private val workManager by inject<WorkManager>()
+    private val api by inject<ApiClient>()
 
     internal var mainTabEdge: ((Int) -> Boolean)? = null
 
@@ -76,6 +84,26 @@ class MainActivity : FragmentActivity() {
 		super.onCreate(savedInstanceState)
 
 		if (!validateAuthentication()) return
+
+        lifecycleScope.launch(Dispatchers.IO) {
+            val session = sessionRepository.currentSession.value
+            if (!StarrClient.hasConnection(this@MainActivity, session)) return@launch
+            try {
+                var start = 0
+                while (sessionRepository.currentSession.value == session) {
+                    val page = api.itemsApi.getItems(GetItemsRequest(
+                        recursive = true, includeItemTypes = setOf(BaseItemKind.MOVIE),
+                        fields = setOf(ItemFields.PROVIDER_IDS), startIndex = start, limit = 200,
+                    )).content
+                    StarrClient.prefetchRatings(this@MainActivity, session, page.items.mapNotNull { item ->
+                        item.providerIds?.entries?.firstOrNull { it.key.equals("Tmdb", true) }?.value?.toLongOrNull()
+                    })
+                    start += page.items.size
+                    if (page.items.isEmpty() || start >= page.totalRecordCount) break
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { /* Optional integration; library remains usable. */ }
+        }
 
 		interactionTrackerViewModel.keepScreenOn.flowWithLifecycle(lifecycle, Lifecycle.State.RESUMED)
 			.onEach { keepScreenOn ->

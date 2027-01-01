@@ -170,29 +170,6 @@ private fun List<MediaStream>.getDefault(type: MediaStreamType, defaultIndex: In
 @Composable
 fun InfoRowMediaDetails(mediaSource: MediaSourceInfo) {
 	val videoStream = mediaSource.mediaStreams?.getDefault(MediaStreamType.VIDEO)
-	val audioStream = mediaSource.mediaStreams?.getDefault(MediaStreamType.AUDIO, mediaSource.defaultAudioStreamIndex)
-	val hasSdhSubtitleStream = mediaSource.mediaStreams?.any { it.type == MediaStreamType.SUBTITLE && it.isHearingImpaired } == true
-	val hasCcSubtitleStream = mediaSource.mediaStreams?.any { it.type == MediaStreamType.SUBTITLE && !it.isHearingImpaired } == true
-
-	// Subtitles
-	if (hasSdhSubtitleStream) {
-		InfoRowItem(
-			contentDescription = null,
-			colors = InfoRowColors.Default,
-		) {
-			Text(stringResource(R.string.indicator_subtitles_hearing_impaired))
-		}
-	}
-
-	if (hasCcSubtitleStream) {
-		InfoRowItem(
-			contentDescription = null,
-			colors = InfoRowColors.Default,
-		) {
-			Text(stringResource(R.string.indicator_subtitles))
-		}
-	}
-
 	// Video resolution
 	if (videoStream?.width != null && videoStream.height != null) {
 		val resolution = getResolutionName(
@@ -209,75 +186,6 @@ fun InfoRowMediaDetails(mediaSource: MediaSourceInfo) {
 		}
 	}
 
-	if (mediaSource.video3dFormat != null) {
-		InfoRowItem(
-			contentDescription = null,
-			colors = InfoRowColors.Default,
-		) {
-			Text(stringResource(R.string.lbl_3d))
-		}
-	}
-
-	// Video range
-	val videoRangeNames: Set<String> = when (videoStream?.videoRangeType) {
-		VideoRangeType.SDR -> setOf(stringResource(R.string.sdr))
-		VideoRangeType.HDR10 -> setOf(stringResource(R.string.hdr10))
-		VideoRangeType.HDR10_PLUS -> setOf(stringResource(R.string.hdr10_plus))
-		VideoRangeType.HLG -> setOf(stringResource(R.string.hlg))
-		VideoRangeType.DOVI -> setOf(stringResource(R.string.dolby_vision))
-		VideoRangeType.DOVI_WITH_HDR10 -> setOf(stringResource(R.string.dolby_vision), stringResource(R.string.hdr10))
-		VideoRangeType.DOVI_WITH_HLG -> setOf(stringResource(R.string.dolby_vision), stringResource(R.string.hlg))
-		VideoRangeType.DOVI_WITH_SDR -> setOf(stringResource(R.string.dolby_vision), stringResource(R.string.sdr))
-		VideoRangeType.DOVI_WITH_EL -> setOf(stringResource(R.string.dolby_vision_with_el))
-		VideoRangeType.DOVI_WITH_HDR10_PLUS -> setOf(stringResource(R.string.dolby_vision), stringResource(R.string.hdr10_plus))
-		VideoRangeType.DOVI_WITH_ELHDR10_PLUS -> setOf(stringResource(R.string.dolby_vision_with_el), stringResource(R.string.hdr10_plus))
-		VideoRangeType.DOVI_INVALID -> setOf(stringResource(R.string.dolby_vision))
-		else -> emptySet()
-	}
-	videoRangeNames.forEach {
-		InfoRowItem(contentDescription = null, colors = InfoRowColors.Default) { Text(it) }
-	}
-	// Audio stream
-	val audioCodecName = when {
-		audioStream?.profile?.contains("Dolby Atmos", ignoreCase = true) == true -> {
-			when (audioStream?.codec?.uppercase()) {
-				"EAC3" -> stringResource(R.string.eac3_atmos)
-				"TRUEHD" -> stringResource(R.string.truehd_atmos)
-				else -> stringResource(R.string.dolby_atmos)
-			}
-		}
-		audioStream?.profile?.contains("DTS:X", ignoreCase = true) == true -> stringResource(R.string.dts_x)
-		audioStream?.profile?.let {
-		    it.contains("DTS:HD", ignoreCase = true) ||
-			    it.contains("DTS-HD", ignoreCase = true)
-		} == true -> stringResource(R.string.dts_hd)
-		else -> when (audioStream?.codec?.uppercase()) {
-			"DCA" -> stringResource(R.string.dca)
-			"AC3" -> stringResource(R.string.ac3)
-			"EAC3" -> stringResource(R.string.eac3)
-			"TRUEHD" -> stringResource(R.string.truehd)
-			else -> audioStream?.codec?.uppercase()
-		}
-	}
-	if (!audioCodecName.isNullOrBlank()) {
-		InfoRowItem(
-			contentDescription = null,
-			colors = InfoRowColors.Default,
-		) {
-			Text(audioCodecName)
-		}
-	}
-
-	// Audio channel layout
-	val audioChannelLayout = audioStream?.channelLayout?.uppercase()
-	if (!audioChannelLayout.isNullOrBlank()) {
-		InfoRowItem(
-			contentDescription = null,
-			colors = InfoRowColors.Default,
-		) {
-			Text(audioChannelLayout)
-		}
-	}
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -299,12 +207,18 @@ fun BaseItemInfoRow(
 	val tmdb = if (item.type == BaseItemKind.MOVIE && !isDiscover)
 		item.providerIds?.entries?.firstOrNull { it.key.equals("Tmdb", ignoreCase = true) }?.value?.toLongOrNull()
 	else null
-	var starr by remember(profile, revision, tmdb) { mutableStateOf<StarrRatings?>(null) }
+	val cacheRevision by StarrClient.ratingsRevision.collectAsState()
+    val cached = remember(context, profile, revision, tmdb, cacheRevision) {
+        if (profile != null && tmdb != null) StarrClient.cachedRatings(context, profile, tmdb) else null
+    }
+    var fetched by remember(profile, revision, tmdb) { mutableStateOf<StarrRatings?>(null) }
+    val starr = cached ?: fetched
 	LaunchedEffect(profile, revision, tmdb) {
 		if (profile == null || tmdb == null || tmdb <= 0) return@LaunchedEffect
 		val connection = StarrClient.load(context, profile) ?: return@LaunchedEffect
-		delay(180) // Do not query for every card while a remote quickly moves around a grid.
-		try { starr = StarrClient.ratings(connection, profile, tmdb) }
+		if (StarrClient.cachedRatings(context, profile, tmdb) != null) return@LaunchedEffect
+        delay(100) // Briefly debounce uncached selections only.
+        try { fetched = StarrClient.ratings(connection, profile, tmdb) }
 		catch (e: CancellationException) { throw e }
 		catch (_: Exception) { /* An unavailable optional integration must not break browsing. */ }
 	}
@@ -331,7 +245,6 @@ fun BaseItemInfoRow(
 				InfoRowSeasonEpisode(item)
 				InfoRowDate(item, detailPills)
 				if (includeRuntime) item.runTimeTicks?.ticks?.let { BaseItemInfoRowRuntime(it, detailPills) }
-				item.officialRating?.let { InfoRowParentalRating(it) }
 				mediaSource?.let { InfoRowMediaDetails(it) }
 			}
 
@@ -349,7 +262,6 @@ fun BaseItemInfoRow(
 				}
 				val runtime = item.cumulativeRunTimeTicks ?: item.runTimeTicks
 				if (includeRuntime) runtime?.ticks?.let { BaseItemInfoRowRuntime(it, detailPills) }
-				item.officialRating?.let { InfoRowParentalRating(it) }
 				mediaSource?.let { InfoRowMediaDetails(it) }
 			}
 
@@ -357,7 +269,6 @@ fun BaseItemInfoRow(
 				InfoRowDate(item, detailPills)
 				if (includeRuntime) item.runTimeTicks?.ticks?.let { BaseItemInfoRowRuntime(it, detailPills) }
 				InfoRowSeriesStatus(item)
-				item.officialRating?.let { InfoRowParentalRating(it) }
 				mediaSource?.let { InfoRowMediaDetails(it) }
 			}
 
@@ -395,7 +306,6 @@ fun BaseItemInfoRow(
 				}
 
 				if (includeRuntime) item.runTimeTicks?.ticks?.let { BaseItemInfoRowRuntime(it, detailPills) }
-				item.officialRating?.let { InfoRowParentalRating(it) }
 				mediaSource?.let { InfoRowMediaDetails(it) }
 			}
 
@@ -435,14 +345,12 @@ fun BaseItemInfoRow(
 
 				val runtime = item.cumulativeRunTimeTicks ?: item.runTimeTicks
 				if (includeRuntime) runtime?.ticks?.let { BaseItemInfoRowRuntime(it, detailPills) }
-				item.officialRating?.let { InfoRowParentalRating(it) }
 				mediaSource?.let { InfoRowMediaDetails(it) }
 			}
 
 			else -> {
 				InfoRowDate(item, detailPills)
 				if (includeRuntime) item.runTimeTicks?.ticks?.let { BaseItemInfoRowRuntime(it, detailPills) }
-				item.officialRating?.let { InfoRowParentalRating(it) }
 				mediaSource?.let { InfoRowMediaDetails(it) }
 			}
 		}

@@ -32,6 +32,56 @@ object StarrClient {
     val revision = MutableStateFlow(0)
     private data class CacheEntry(val at: Long, val ratings: StarrRatings)
     private val cache = LinkedHashMap<String, CacheEntry>()
+    val ratingsRevision = MutableStateFlow(0)
+    private const val CACHE_TTL = 10 * 60_000L
+    private val batchMutex = kotlinx.coroutines.sync.Mutex()
+
+    private fun cacheKey(profile: String, address: String, tmdb: Long) = "$profile|$address|${revision.value}|$tmdb"
+    private fun getCached(key: String): StarrRatings? = synchronized(cache) {
+        cache[key]?.takeIf { android.os.SystemClock.elapsedRealtime() - it.at < CACHE_TTL }?.ratings
+    }
+    fun cachedRatings(context: Context, profile: String, tmdb: Long): StarrRatings? {
+        val address = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("${profile}_address", null) ?: return null
+        return getCached(cacheKey(profile, address, tmdb))
+    }
+    private fun saveRatings(entries: Map<String, StarrRatings>) {
+        synchronized(cache) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            for ((key, value) in entries) {
+                cache.remove(key)
+                cache[key] = CacheEntry(now, value)
+            }
+            while (cache.size > 12000) cache.remove(cache.keys.first())
+            ratingsRevision.value++
+        }
+    }
+
+    suspend fun prefetchRatings(context: Context, session: Session?, ids: Collection<Long>) {
+        val profile = profile(session) ?: return
+        if (ids.isEmpty() || !hasConnection(context, session)) return
+        val connection = load(context, profile) ?: return
+        val initialRevision = revision.value
+        batchMutex.lock()
+        try {
+            withContext(Dispatchers.IO) {
+                for (chunk in ids.filter { it > 0 }.distinct().chunked(200)) {
+                    if (initialRevision != revision.value) break
+                    val missing = chunk.filter { getCached(cacheKey(profile, connection.address, it)) == null }
+                    if (missing.isEmpty()) continue
+                    val response = request(connection, "/ratings?ids=" + missing.joinToString(","), maxBytes = 65536)
+                    val predicted = response.getJSONObject("ratings")
+                    val personal = response.optJSONObject("personal")
+                    if (initialRevision != revision.value) break
+                    // Older Starr provides predictions only; keep the single lookup
+                    // for personal ratings, instead of caching an incomplete entry.
+                    if (personal == null) return@withContext
+                    saveRatings(missing.associate { id -> cacheKey(profile, connection.address, id) to
+                        StarrRatings(personal.rating(id.toString()), predicted.rating(id.toString()), null) })
+                }
+            }
+        } finally { batchMutex.unlock() }
+    }
     fun profile(session: Session?): String? = session?.let { "${it.serverId}_${it.userId}" }
 
     fun address(input: String): String {
@@ -92,7 +142,7 @@ object StarrClient {
         if (!prefs.edit().putString("${profile}_address", connection.address)
                 .putString("${profile}_code", encrypt(connection.code, profile)).commit())
             throw IOException("Could not save the connection.")
-        synchronized(cache) { cache.clear() }
+        synchronized(cache) { cache.clear(); ratingsRevision.value++ }
         revision.value += 1
     }
     suspend fun disconnect(context: Context, profile: String) = withContext(Dispatchers.IO) {
@@ -175,19 +225,13 @@ object StarrClient {
     suspend fun ratings(connection: StarrConnection, profile: String, tmdb: Long): StarrRatings =
         withContext(Dispatchers.IO) {
             require(tmdb > 0)
-            val cacheKey = "$profile|${connection.address}|${revision.value}|$tmdb"
-            val now = android.os.SystemClock.elapsedRealtime()
-            synchronized(cache) {
-                cache[cacheKey]?.takeIf { now - it.at < 120_000 }?.let { return@withContext it.ratings }
-            }
+            val cacheKey = cacheKey(profile, connection.address, tmdb)
+            getCached(cacheKey)?.let { return@withContext it }
             val json = request(connection, "/movies/$tmdb/ratings")
             if (json.optLong("tmdb_id", -1) != tmdb) throw IOException("Starr film ID mismatch.")
             val result = StarrRatings(json.rating("personal_rating"), json.rating("predicted_rating"),
                 json.optString("model").takeUnless { it.isBlank() || it == "null" })
-            synchronized(cache) {
-                if (cache.size >= 256) cache.remove(cache.keys.first())
-                cache[cacheKey] = CacheEntry(now, result)
-            }
+            saveRatings(mapOf(cacheKey to result))
             result
         }
 }
