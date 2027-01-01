@@ -75,6 +75,10 @@ fun SettingsMainScreen() {
 		}
 
 		item {
+			AudioSyncUpdateButton()
+		}
+
+		item {
 			ListButton(
 				leadingContent = { Icon(painterResource(R.drawable.ic_jellyfin), contentDescription = null) },
 				headingContent = { Text(stringResource(R.string.pref_about_title)) },
