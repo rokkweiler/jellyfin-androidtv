@@ -169,6 +169,14 @@ public class PlaybackController implements PlaybackControllerNotifiable {
         mCurrentIndex = 0;
     }
 
+    public int getAudioSyncOffsetMs() {
+        return hasInitializedVideoManager() ? mVideoManager.getAudioSyncOffsetMs() : 0;
+    }
+
+    public void setAudioSyncOffsetMs(int offsetMs) {
+        if (hasInitializedVideoManager()) mVideoManager.setAudioSyncOffsetMs(offsetMs);
+    }
+
     public float getPlaybackSpeed() {
         if (hasInitializedVideoManager()) {
             // Actually poll the video manager, since exoplayer can revert back
