@@ -29,7 +29,9 @@ object InfoLayoutHelper {
 
 		if (baseItemInfoRowView == null) {
 			baseItemInfoRowView = BaseItemInfoRowView(context)
-			layout.addView(baseItemInfoRowView)
+			if (context.isHandheldDevice()) layout.addView(baseItemInfoRowView, LinearLayout.LayoutParams(
+				LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT,
+			)) else layout.addView(baseItemInfoRowView)
 		}
 
 		// Update item info

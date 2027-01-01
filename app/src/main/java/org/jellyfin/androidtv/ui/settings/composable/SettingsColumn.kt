@@ -7,11 +7,14 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import org.jellyfin.design.Tokens
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import org.jellyfin.androidtv.util.isHandheldDevice
 
 @Composable
 fun SettingsColumn(content: LazyListScope.() -> Unit) = LazyColumn(
 	modifier = Modifier
-		.padding(Tokens.Space.spaceSm),
-	verticalArrangement = Arrangement.spacedBy(Tokens.Space.spaceXs),
+		.padding(if (LocalContext.current.isHandheldDevice()) 4.dp else Tokens.Space.spaceSm),
+	verticalArrangement = Arrangement.spacedBy(if (LocalContext.current.isHandheldDevice()) 0.dp else Tokens.Space.spaceXs),
 	content = content,
 )

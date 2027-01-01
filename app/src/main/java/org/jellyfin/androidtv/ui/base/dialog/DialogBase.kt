@@ -9,6 +9,8 @@ import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -41,6 +43,7 @@ fun DialogBase(
 	enterTransition: EnterTransition = fadeIn(tween(300)),
 	exitTransition: ExitTransition = fadeOut(tween(300)),
 	contentAlignment: Alignment = Alignment.Center,
+	dismissOnScrimTap: Boolean = false,
 	content: @Composable BoxScope.() -> Unit,
 ) {
 	val transition = updateTransition(visible)
@@ -72,6 +75,9 @@ fun DialogBase(
 					.interactionTracker(),
 				contentAlignment = contentAlignment,
 			) {
+				if (dismissOnScrimTap) Box(Modifier.matchParentSize().pointerInput(onDismissRequest) {
+					detectTapGestures { onDismissRequest() }
+				})
 				transition.AnimatedVisibility(
 					visible = { it && contentVisible },
 					enter = enterTransition,

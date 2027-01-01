@@ -98,7 +98,7 @@ class DetailRowView @JvmOverloads constructor(
 
 		val column = LinearLayout(context).apply {
 			orientation = LinearLayout.VERTICAL
-			setPadding(dp(16), dp(65), dp(16), dp(12))
+			setPadding(dp(8), dp(65), dp(8), dp(12))
 		}
 		fun add(view: View, top: Int = 0, bottom: Int = 0) {
 			column.addView(view, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
@@ -116,7 +116,7 @@ class DetailRowView @JvmOverloads constructor(
 		}
 
 		add(binding.fdTitle)
-		scrollRow(binding.fdMainInfoRow, 4)
+		add(binding.fdMainInfoRow, 4)
 		add(binding.fdGenreRow, 4)
 		binding.mainImage.maxHeight = dp(100)
 		binding.mainImage.maxWidth = dp(240)
@@ -144,6 +144,7 @@ class DetailRowView @JvmOverloads constructor(
 		metadata(binding.infoTitle2, binding.infoValue2)
 		metadata(binding.infoTitle3, binding.infoValue3)
 		binding.root.visibility = View.GONE
+		column.isFocusable = false
 		addView(column, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 		handheldLayout = column
 		refreshHandheldMetadata()

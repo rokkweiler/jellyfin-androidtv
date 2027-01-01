@@ -13,6 +13,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import org.jellyfin.androidtv.util.isHandheldDevice
 import org.jellyfin.androidtv.ui.base.JellyfinTheme
 import org.jellyfin.androidtv.ui.base.LocalTextStyle
 import org.jellyfin.androidtv.ui.base.ProvideTextStyle
@@ -32,7 +34,7 @@ fun ListItemContent(
 	Column(
 		modifier = modifier
 			// TODO: Add suitable space token for this padding
-			.padding(12.dp),
+			.padding(horizontal = 12.dp, vertical = if (LocalContext.current.isHandheldDevice()) 6.dp else 12.dp),
 	) {
 		Row(
 			verticalAlignment = Alignment.CenterVertically,

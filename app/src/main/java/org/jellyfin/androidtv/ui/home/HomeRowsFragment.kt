@@ -3,7 +3,7 @@ package org.jellyfin.androidtv.ui.home
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
-import androidx.leanback.app.RowsSupportFragment
+import org.jellyfin.androidtv.ui.browsing.TouchRowsFragment
 import androidx.leanback.widget.ListRow
 import androidx.leanback.widget.OnItemViewClickedListener
 import androidx.leanback.widget.OnItemViewSelectedListener
@@ -60,7 +60,7 @@ import org.koin.android.ext.android.inject
 import timber.log.Timber
 import kotlin.time.Duration.Companion.seconds
 
-class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyListener {
+class HomeRowsFragment : TouchRowsFragment(), AudioEventListener, View.OnKeyListener {
 	private val api by inject<ApiClient>()
 	private val backgroundService by inject<BackgroundService>()
 	private val playbackManager by inject<PlaybackManager>()

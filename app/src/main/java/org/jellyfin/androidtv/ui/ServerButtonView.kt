@@ -38,6 +38,7 @@ import org.jellyfin.androidtv.ui.base.ProvideTextStyle
 import org.jellyfin.androidtv.ui.base.Text
 import org.jellyfin.androidtv.ui.base.button.ButtonBase
 import org.jellyfin.androidtv.ui.base.button.ButtonDefaults
+import org.jellyfin.androidtv.util.isHandheldDevice
 import org.jellyfin.androidtv.util.MenuBuilder
 import org.jellyfin.androidtv.util.popupMenu
 import org.jellyfin.androidtv.util.AndroidVersion
@@ -174,7 +175,7 @@ class ServerButtonView @JvmOverloads constructor(
 			// New implementation doesn't end up at 51.dp by default so force the old size
 			modifier = Modifier.height(51.dp),
 			// We use our own click handler for the view
-			onClick = {}
+			onClick = { if (context.isHandheldDevice()) performClick() }
 		)
 	}
 

@@ -22,6 +22,7 @@ import androidx.annotation.Nullable;
 import androidx.core.view.ViewKt;
 import androidx.fragment.app.Fragment;
 import androidx.leanback.app.RowsSupportFragment;
+import org.jellyfin.androidtv.ui.browsing.TouchRowsFragment;
 import androidx.leanback.widget.ArrayObjectAdapter;
 import androidx.leanback.widget.ClassPresenterSelector;
 import androidx.leanback.widget.HeaderItem;
@@ -161,7 +162,7 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
         mMetrics = new DisplayMetrics();
         requireActivity().getWindowManager().getDefaultDisplay().getMetrics(mMetrics);
 
-        mRowsFragment = new RowsSupportFragment();
+        mRowsFragment = new TouchRowsFragment();
         getChildFragmentManager().beginTransaction().replace(R.id.rowsFragment, mRowsFragment).commit();
 
         mRowsFragment.setOnItemViewClickedListener(new ItemViewClickedListener());

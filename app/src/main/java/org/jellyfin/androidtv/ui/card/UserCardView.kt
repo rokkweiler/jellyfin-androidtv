@@ -41,6 +41,7 @@ import org.jellyfin.androidtv.ui.base.LocalTextStyle
 import org.jellyfin.androidtv.ui.base.ProfilePicture
 import org.jellyfin.androidtv.ui.base.ProvideTextStyle
 import org.jellyfin.androidtv.ui.base.Text
+import org.jellyfin.androidtv.util.isHandheldDevice
 import org.jellyfin.androidtv.util.MenuBuilder
 import org.jellyfin.androidtv.util.popupMenu
 import org.jellyfin.androidtv.util.AndroidVersion
@@ -168,7 +169,7 @@ class UserCardView @JvmOverloads constructor(
 				.width(110.dp),
 			interactionSource = interactionSource,
 			// We use our own click handler for views used in presenters
-			onClick = {}
+			onClick = { if (context.isHandheldDevice()) performClick() }
 		)
 	}
 }

@@ -73,10 +73,10 @@ class CardPresenter(
 			setParentCompositionContext(parent.findViewTreeCompositionContext())
 			setViewTreeLifecycleOwner(parent.findViewTreeLifecycleOwner())
 			setViewTreeSavedStateRegistryOwner(parent.findViewTreeSavedStateRegistryOwner())
-			isFocusable = true
-			isFocusableInTouchMode = true
+			isFocusable = !context.isHandheldDevice()
+			isFocusableInTouchMode = !context.isHandheldDevice()
 
-			setOnLongClickListener {
+			if (!context.isHandheldDevice()) setOnLongClickListener {
 				context.getActivity()?.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MENU)) ?: false
 			}
 		}
@@ -111,9 +111,10 @@ class CardPresenter(
 				// rather than synthesizing a remote key for the currently focused card.
 				val tapModifier = if (composeView.context.isHandheldDevice()) {
 					Modifier.pointerInput(composeView, item) {
-						detectTapGestures(onTap = {
-							if (item != null) composeView.performClick()
-						})
+						detectTapGestures(
+							onTap = { if (item != null) composeView.performClick() },
+							onLongPress = { if (item != null) composeView.performLongClick() },
+						)
 					}
 				} else Modifier
 

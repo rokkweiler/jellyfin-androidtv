@@ -4,6 +4,9 @@ import android.content.Context
 import android.util.AttributeSet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import org.jellyfin.androidtv.util.isHandheldDevice
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -260,6 +263,7 @@ fun InfoRowMediaDetails(mediaSource: MediaSourceInfo) {
 	}
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BaseItemInfoRow(
 	item: BaseItemDto,
@@ -268,10 +272,7 @@ fun BaseItemInfoRow(
 ) {
 	val userPreferences = koinInject<UserPreferences>()
 
-	Row(
-		horizontalArrangement = Arrangement.spacedBy(8.dp),
-		verticalAlignment = Alignment.CenterVertically,
-	) {
+	val content: @Composable () -> Unit = {
 		item.communityRating?.let { InfoRowCommunityRating(it / 10f) }
 		item.criticRating?.let { InfoRowCriticRating(it / 100f) }
 
@@ -395,6 +396,15 @@ fun BaseItemInfoRow(
 				mediaSource?.let { InfoRowMediaDetails(it) }
 			}
 		}
+	}
+	if (LocalContext.current.isHandheldDevice()) {
+		FlowRow(
+			horizontalArrangement = Arrangement.spacedBy(6.dp),
+			verticalArrangement = Arrangement.spacedBy(2.dp),
+			itemVerticalAlignment = Alignment.CenterVertically,
+		) { content() }
+	} else {
+		Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { content() }
 	}
 }
 

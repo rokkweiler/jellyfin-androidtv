@@ -6,6 +6,9 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import android.widget.LinearLayout
+import android.content.res.Configuration
+import org.jellyfin.androidtv.util.isHandheldDevice
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
@@ -69,6 +72,7 @@ class ServerFragment : Fragment() {
 		}
 
 		_binding = FragmentServerBinding.inflate(inflater, container, false)
+		configureHandheldLayout()
 
 		val userAdapter = UserAdapter(requireContext(), server, startupViewModel, authenticationRepository, serverUserRepository)
 		userAdapter.onItemPressed = { user ->
@@ -107,7 +111,7 @@ class ServerFragment : Fragment() {
 
 				binding.users.isFocusable = users.any()
 				binding.noUsersWarning.isVisible = users.isEmpty()
-				binding.root.requestFocus()
+				if (!requireContext().isHandheldDevice()) binding.root.requestFocus()
 			}.launchIn(viewLifecycleOwner.lifecycleScope)
 
 		startupViewModel.loadUsers(server)
@@ -122,6 +126,26 @@ class ServerFragment : Fragment() {
 		}
 
 		return binding.root
+	}
+
+	override fun onConfigurationChanged(newConfig: Configuration) {
+		super.onConfigurationChanged(newConfig)
+		if (_binding != null) configureHandheldLayout()
+	}
+
+	private fun configureHandheldLayout() {
+		if (!requireContext().isHandheldDevice()) return
+		val compact = resources.configuration.screenWidthDp < 600
+		val actions = binding.actionsContainer
+		actions.orientation = if (compact) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+		actions.layoutParams = actions.layoutParams.apply { width = if (compact) 0 else (500 * resources.displayMetrics.density).toInt() }
+		binding.addUserButton.layoutParams = (binding.addUserButton.layoutParams as LinearLayout.LayoutParams).apply {
+			width = if (compact) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT
+		}
+		binding.serverButton.layoutParams = (binding.serverButton.layoutParams as LinearLayout.LayoutParams).apply {
+			width = if (compact) ViewGroup.LayoutParams.MATCH_PARENT else 0
+			weight = if (compact) 0f else 1f
+		}
 	}
 
 	override fun onDestroyView() {

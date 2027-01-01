@@ -22,6 +22,10 @@ import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentActivity;
 import androidx.leanback.widget.BaseGridView;
+import androidx.leanback.widget.ItemBridgeAdapter;
+import androidx.recyclerview.widget.RecyclerView;
+import androidx.recyclerview.widget.GridLayoutManager;
+import android.graphics.Rect;
 import androidx.leanback.widget.FocusHighlight;
 import androidx.leanback.widget.OnItemViewClickedListener;
 import androidx.leanback.widget.OnItemViewSelectedListener;
@@ -108,6 +112,8 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
     private Presenter mGridPresenter;
     private Presenter.ViewHolder mGridViewHolder;
     private BaseGridView mGridView;
+    private RecyclerView mTouchGrid;
+    private ItemBridgeAdapter mTouchAdapter;
     private int mSelectedPosition = -1;
     private int mGridHeight = -1;
     private int mGridWidth = -1;
@@ -238,6 +244,16 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
         binding.title.setLayoutParams(title);
         binding.title.setTextSize(24);
         binding.npBug.setVisibility(View.GONE);
+        RelativeLayout.LayoutParams info = (RelativeLayout.LayoutParams) binding.infoRow.getLayoutParams();
+        info.removeRule(RelativeLayout.START_OF);
+        info.removeRule(RelativeLayout.ALIGN_START);
+        info.addRule(RelativeLayout.ALIGN_PARENT_START);
+        info.width = ViewGroup.LayoutParams.MATCH_PARENT;
+        info.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+        info.setMarginStart(margin);
+        info.setMarginEnd(margin);
+        binding.infoRow.setMinimumHeight(Utils.convertDpToPixel(requireContext(), 60));
+        binding.infoRow.setLayoutParams(info);
 
         // Put the tools on their own line, not on top of ratings and metadata.
         RelativeLayout.LayoutParams tools = (RelativeLayout.LayoutParams) binding.toolBar.getLayoutParams();
@@ -264,10 +280,10 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
             if (width <= 0 || height <= 0) return;
             int previousWidth = mGridWidth, previousHeight = mGridHeight;
             updateHandheldViewport(width, height);
-            if (mGridView != null && (previousWidth != mGridWidth || previousHeight != mGridHeight)) {
+            if (mTouchGrid != null && (previousWidth != mGridWidth || (mGridDirection == GridDirection.HORIZONTAL && previousHeight != mGridHeight))) {
                 // Rebuild outside the current layout pass.
                 v.post(() -> {
-                    if (binding == null || binding.rowsFragment != v || !isAdded() || mGridView == null) return;
+                    if (binding == null || binding.rowsFragment != v || !isAdded() || mTouchGrid == null) return;
                     unbindGrid();
                     setDefaultGridRowCols(mPosterSizeSetting, mImageType);
                     setAutoCardGridValues();
@@ -307,6 +323,12 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
     }
 
     private void unbindGrid() {
+        if (mTouchGrid != null) {
+            mTouchGrid.setAdapter(null);
+            mTouchGrid.clearOnScrollListeners();
+            mTouchAdapter = null;
+            mTouchGrid = null;
+        }
         if (mGridViewHolder == null) return;
 
         mGridView.setOnChildViewHolderSelectedListener(null);
@@ -316,6 +338,10 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
     }
 
     private void createGrid() {
+        if (handheld) {
+            createTouchGrid();
+            return;
+        }
         mGridViewHolder = mGridPresenter.onCreateViewHolder(binding.rowsFragment);
         if (mGridViewHolder instanceof HorizontalGridPresenter.ViewHolder) {
             mGridView = ((HorizontalGridPresenter.ViewHolder) mGridViewHolder).getGridView();
@@ -339,11 +365,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
         mGridView.setFocusable(true);
         mGridView.setOnUnhandledKeyListener(event -> BrowseGridFragmentHelperKt.moveGridFocus(mGridView, event));
         binding.rowsFragment.removeAllViews();
-        if (handheld) {
-            AxisLockedGridFrame frame = new AxisLockedGridFrame(requireContext(), mGridDirection == GridDirection.HORIZONTAL);
-            frame.addView(mGridViewHolder.view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            binding.rowsFragment.addView(frame, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        } else binding.rowsFragment.addView(mGridViewHolder.view);
+        binding.rowsFragment.addView(mGridViewHolder.view);
 
         updateAdapter();
 
@@ -351,7 +373,92 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
         if (!handheld) mGridView.requestFocus();
     }
 
+    private void createTouchGrid() {
+        boolean horizontal = mGridDirection == GridDirection.HORIZONTAL;
+        int spans = horizontal ? ((HorizontalGridPresenter) mGridPresenter).getNumberOfRows()
+                : ((VerticalGridPresenter) mGridPresenter).getNumberOfColumns();
+        mTouchGrid = new RecyclerView(requireContext());
+        GridLayoutManager layout = new GridLayoutManager(requireContext(), Math.max(1, spans),
+                horizontal ? RecyclerView.HORIZONTAL : RecyclerView.VERTICAL, false);
+        mTouchGrid.setLayoutManager(layout);
+        mTouchGrid.setPreserveFocusAfterLayout(false);
+        mTouchGrid.setFocusable(false);
+        mTouchGrid.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        mTouchGrid.setItemAnimator(null);
+        int gap = mGridItemSpacingHorizontal;
+        mTouchGrid.setPadding(mGridPaddingLeft - gap / 2, mGridPaddingTop - gap / 2,
+                mGridPaddingLeft - gap / 2, mGridPaddingTop - gap / 2);
+        mTouchGrid.addItemDecoration(new RecyclerView.ItemDecoration() {
+            @Override public void getItemOffsets(@NonNull Rect outRect, @NonNull View view,
+                    @NonNull RecyclerView parent, @NonNull RecyclerView.State state) {
+                outRect.set(gap / 2, gap / 2, gap - gap / 2, gap - gap / 2);
+            }
+        });
+        mTouchAdapter = new ItemBridgeAdapter();
+        mTouchAdapter.setAdapterListener(new ItemBridgeAdapter.AdapterListener() {
+            @Override public void onBind(ItemBridgeAdapter.ViewHolder holder) {
+                View card = holder.getViewHolder().view;
+                setTouchHighlight(card, holder.getItem() == mCurrentItem && mCurrentItem != null);
+                card.setOnClickListener(v -> {
+                    if (holder.getBindingAdapterPosition() != RecyclerView.NO_POSITION)
+                        mClickedListener.onItemClicked(holder.getViewHolder(), holder.getItem(), null, null);
+                });
+                card.setOnLongClickListener(v -> {
+                    int position = holder.getBindingAdapterPosition();
+                    if (position == RecyclerView.NO_POSITION || mAdapter == null) return false;
+                    selectTouchItem(position, holder.getViewHolder(), holder.getItem());
+                    return true;
+                });
+            }
+            @Override public void onUnbind(ItemBridgeAdapter.ViewHolder holder) {
+                setTouchHighlight(holder.getViewHolder().view, false);
+                holder.getViewHolder().view.setOnClickListener(null);
+                holder.getViewHolder().view.setOnLongClickListener(null);
+            }
+        });
+        mTouchGrid.setAdapter(mTouchAdapter);
+        mTouchGrid.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
+                int last = layout.findLastVisibleItemPosition();
+                if (mAdapter != null && last != RecyclerView.NO_POSITION)
+                    mAdapter.loadMoreItemsIfNeeded(last);
+            }
+        });
+        binding.rowsFragment.removeAllViews();
+        binding.rowsFragment.addView(mTouchGrid, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        updateAdapter();
+    }
+
+    private void setTouchHighlight(View card, boolean selected) {
+        if (!selected) { card.setForeground(null); return; }
+        android.graphics.drawable.GradientDrawable outline = new android.graphics.drawable.GradientDrawable();
+        outline.setColor(android.graphics.Color.TRANSPARENT);
+        outline.setStroke(Utils.convertDpToPixel(requireContext(), 3), android.graphics.Color.WHITE);
+        outline.setCornerRadius(Utils.convertDpToPixel(requireContext(), 8));
+        card.setForeground(outline);
+    }
+
+    private void selectTouchItem(int position, Presenter.ViewHolder holder, Object item) {
+        if (mTouchGrid != null) {
+            RecyclerView.ViewHolder previous = mSelectedPosition >= 0 ? mTouchGrid.findViewHolderForAdapterPosition(mSelectedPosition) : null;
+            if (previous instanceof ItemBridgeAdapter.ViewHolder)
+                setTouchHighlight(((ItemBridgeAdapter.ViewHolder) previous).getViewHolder().view, false);
+            RecyclerView.ViewHolder current = mTouchGrid.findViewHolderForAdapterPosition(position);
+            if (current instanceof ItemBridgeAdapter.ViewHolder)
+                setTouchHighlight(((ItemBridgeAdapter.ViewHolder) current).getViewHolder().view, true);
+        }
+        mSelectedPosition = position;
+        updateCounter(position + 1);
+        mSelectedListener.onItemSelected(holder, item, null, null);
+    }
+
     private void updateAdapter() {
+        if (mTouchAdapter != null) {
+            mTouchAdapter.setAdapter(mAdapter);
+            if (mSelectedPosition >= 0) mTouchGrid.scrollToPosition(mSelectedPosition);
+            return;
+        }
         if (mGridView != null) {
             mGridPresenter.onBindViewHolder(mGridViewHolder, mAdapter);
             if (mSelectedPosition != -1) {
@@ -819,14 +926,16 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
             public void onResponse() {
                 if (!isActive()) return;
                 setStatusText(mFolder.getName());
-                if (mCurrentItem == null) { // don't mess-up pos via loadMoreItemsIfNeeded
+                if (handheld && mAdapter.size() > 0 && (mCurrentItem == null || mAdapter.indexOf(mCurrentItem) < 0)) {
+                    selectTouchItem(0, null, mAdapter.get(0));
+                } else if (mCurrentItem == null) { // don't mess-up pos via loadMoreItemsIfNeeded
                     setItem(null);
                     updateCounter(mAdapter.getTotalItems() > 0 ? 1 : 0);
                 }
                 mLetterButton.setVisibility(ItemSortBy.SORT_NAME.equals(mAdapter.getSortBy()) ? View.VISIBLE : View.GONE);
                 if (mAdapter.getItemsLoaded() == 0) {
                     binding.toolBar.requestFocus();
-                    mGridView.setFocusable(false);
+                    if (mGridView != null) mGridView.setFocusable(false);
                     mHandler.postDelayed(() -> {
                         if (!getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED))
                             return;

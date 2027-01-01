@@ -2,12 +2,12 @@ package org.jellyfin.androidtv.ui.browsing
 
 import android.os.Bundle
 import android.view.View
-import androidx.leanback.app.RowsSupportFragment
+import org.jellyfin.androidtv.util.isHandheldDevice
 
-open class AutoFocusRowsFragment : RowsSupportFragment() {
+open class AutoFocusRowsFragment : TouchRowsFragment() {
 	override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
 		super.onViewCreated(view, savedInstanceState)
 
-		verticalGridView.requestFocus()
+		if (!requireContext().isHandheldDevice()) verticalGridView.requestFocus()
 	}
 }
