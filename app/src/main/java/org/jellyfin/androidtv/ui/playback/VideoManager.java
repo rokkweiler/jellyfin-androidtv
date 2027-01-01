@@ -92,6 +92,7 @@ public class VideoManager {
     private long mMetaDuration = -1;
     private long lastExoPlayerPosition = -1;
     private boolean nightModeEnabled;
+    private volatile int audioSyncOffsetMs;
 
     public boolean isContracted = false;
 
@@ -100,6 +101,8 @@ public class VideoManager {
 
     public VideoManager(@NonNull Activity activity, @NonNull View view, @NonNull PlaybackOverlayFragmentHelper helper) {
         mActivity = activity;
+        audioSyncOffsetMs = Math.max(-2000, Math.min(2000,
+                activity.getSharedPreferences("audio_sync_test", Context.MODE_PRIVATE).getInt("offset_ms", 0)));
         _helper = helper;
         nightModeEnabled = userPreferences.get(UserPreferences.Companion.getAudioNightMode());
 
@@ -232,7 +235,7 @@ public class VideoManager {
                     ArrayList<Renderer> out) {
                 super.buildVideoRenderers(rendererContext, extensionRendererMode, mediaCodecSelector,
                         enableDecoderFallback, eventHandler, eventListener, allowedVideoJoiningTimeMs, out);
-                // Prototype: delay video by 650 ms relative to the normal audio clock.
+                // Apply the selected audio offset by adjusting the video renderer clock.
                 // Retain the platform hardware decoder; leave audio and media timestamps untouched.
                 for (int i = 0; i < out.size(); i++) {
                     if (out.get(i).getClass() == MediaCodecVideoRenderer.class) {
@@ -247,7 +250,7 @@ public class VideoManager {
                         out.set(i, new MediaCodecVideoRenderer(builder) {
                             @Override
                             public void render(long positionUs, long elapsedRealtimeUs) throws ExoPlaybackException {
-                                super.render(positionUs - 650_000L, elapsedRealtimeUs);
+                                super.render(positionUs + audioSyncOffsetMs * 1000L, elapsedRealtimeUs);
                             }
                         });
                         break;
@@ -306,6 +309,16 @@ public class VideoManager {
                 .build(), true);
 
         return exoPlayerBuilder;
+    }
+
+    public int getAudioSyncOffsetMs() {
+        return audioSyncOffsetMs;
+    }
+
+    public void setAudioSyncOffsetMs(int offsetMs) {
+        audioSyncOffsetMs = Math.max(-2000, Math.min(2000, offsetMs));
+        mActivity.getSharedPreferences("audio_sync_test", Context.MODE_PRIVATE)
+                .edit().putInt("offset_ms", audioSyncOffsetMs).apply();
     }
 
     public boolean isInitialized() {
