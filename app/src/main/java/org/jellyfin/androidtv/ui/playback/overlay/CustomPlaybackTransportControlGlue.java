@@ -27,6 +27,7 @@ import org.jellyfin.androidtv.preference.UserPreferences;
 import org.jellyfin.androidtv.preference.constant.ClockBehavior;
 import org.jellyfin.androidtv.ui.playback.PlaybackController;
 import org.jellyfin.androidtv.ui.playback.overlay.action.AndroidAction;
+import org.jellyfin.androidtv.ui.playback.overlay.action.AudioSyncAction;
 import org.jellyfin.androidtv.ui.playback.overlay.action.ChannelBarChannelAction;
 import org.jellyfin.androidtv.ui.playback.overlay.action.ChapterAction;
 import org.jellyfin.androidtv.ui.playback.overlay.action.ClosedCaptionsAction;
@@ -62,6 +63,7 @@ public class CustomPlaybackTransportControlGlue extends PlaybackTransportControl
     private SelectQualityAction selectQualityAction;
     private PlaybackSpeedAction playbackSpeedAction;
     private ZoomAction zoomAction;
+    private AudioSyncAction audioSyncAction;
     private ChapterAction chapterAction;
 
     // TV actions
@@ -114,6 +116,7 @@ public class CustomPlaybackTransportControlGlue extends PlaybackTransportControl
         selectAudioAction.dismissPopup();
         selectQualityAction.dismissPopup();
         zoomAction.dismissPopup();
+        audioSyncAction.dismissPopup();
 
         super.onDetachedFromHost();
     }
@@ -200,6 +203,8 @@ public class CustomPlaybackTransportControlGlue extends PlaybackTransportControl
         selectQualityAction.setLabels(new String[]{context.getString(R.string.lbl_quality_profile)});
         playbackSpeedAction = new PlaybackSpeedAction(context, this, playbackController);
         playbackSpeedAction.setLabels(new String[]{context.getString(R.string.lbl_playback_speed)});
+        audioSyncAction = new AudioSyncAction(context, this);
+        audioSyncAction.setLabels(new String[]{"Audio sync"});
         zoomAction = new ZoomAction(context, this);
         zoomAction.setLabels(new String[]{context.getString(R.string.lbl_zoom)});
         chapterAction = new ChapterAction(context, this);
@@ -278,6 +283,7 @@ public class CustomPlaybackTransportControlGlue extends PlaybackTransportControl
         }
 
         if (!playerAdapter.isLiveTv()) {
+            secondaryActionsAdapter.add(audioSyncAction);
             secondaryActionsAdapter.add(playbackSpeedAction);
             secondaryActionsAdapter.add(selectQualityAction);
         }
