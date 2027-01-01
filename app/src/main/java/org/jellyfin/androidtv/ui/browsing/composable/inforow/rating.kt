@@ -7,7 +7,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.ui.base.Text
-import java.text.NumberFormat
 
 /**
  * A community rating item in the [BaseItemInfoRow].
@@ -21,7 +20,7 @@ fun InfoRowCommunityRating(communityRating: Float) {
 		iconTint = Color(0xFFEECE55),
 		contentDescription = stringResource(R.string.lbl_community_rating),
 	) {
-		Text(String.format("%.1f", communityRating * 10f))
+		Text(String.format("%.1f", communityRating * 5f))
 	}
 }
 
@@ -42,7 +41,7 @@ fun InfoRowCriticRating(criticRating: Float) {
 		iconTint = Color.Unspecified,
 		contentDescription = stringResource(R.string.lbl_critic_rating),
 	) {
-		Text(NumberFormat.getPercentInstance().format(criticRating))
+		Text(String.format("%.1f", criticRating * 5f))
 	}
 }
 

@@ -75,6 +75,13 @@ public class ItemRowAdapter extends MutableObjectAdapter<Object> {
     private QueryType queryType;
 
     private ItemSortBy mSortBy;
+    private boolean starrSort;
+    private int retrievalGeneration;
+
+    public boolean isStarrSort() { return starrSort; }
+    public void setStarrSort(boolean enabled) { starrSort = enabled; }
+    public int getRetrievalGeneration() { return retrievalGeneration; }
+    public Context getStarrContext() { return context; }
     private SortOrder sortOrder;
     private FilterOptions mFilters;
 
@@ -365,7 +372,8 @@ public class ItemRowAdapter extends MutableObjectAdapter<Object> {
     }
 
     public void setSortBy(BrowseGridFragment.SortOption option) {
-        if (!option.value.equals(mSortBy) || !option.order.equals(sortOrder)) {
+        if (option.starr != starrSort || !option.value.equals(mSortBy) || !option.order.equals(sortOrder)) {
+            starrSort = option.starr;
             mSortBy = option.value;
             sortOrder = option.order;
             switch (queryType) {
@@ -379,7 +387,7 @@ public class ItemRowAdapter extends MutableObjectAdapter<Object> {
                     mQuery = ItemRowAdapterHelperKt.setItemsSorting(mQuery, option);
                     break;
             }
-            if (!ItemSortBy.SORT_NAME.equals(option.value)) {
+            if (starrSort || !ItemSortBy.SORT_NAME.equals(option.value)) {
                 setStartLetter(null);
             }
         }
@@ -570,11 +578,16 @@ public class ItemRowAdapter extends MutableObjectAdapter<Object> {
     }
 
     public void Retrieve() {
+        retrievalGeneration++;
         notifyRetrieveStarted();
         lastFullRetrieve = Instant.now();
         itemsLoaded = 0;
         switch (queryType) {
             case Items:
+                if (starrSort) {
+                    ItemRowAdapterHelperKt.retrieveStarrSortedItems(this, api.getValue(), mQuery);
+                    break;
+                }
                 if (mQuery.getStartIndex() != null && mQuery.getLimit() != null) {
                     ItemRowAdapterHelperKt.retrieveItems(this, api.getValue(), mQuery, mQuery.getStartIndex(), mQuery.getLimit());
                 } else {

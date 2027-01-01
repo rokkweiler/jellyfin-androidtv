@@ -143,6 +143,23 @@ object StarrClient {
     private fun JSONObject.rating(name: String): Double? =
         if (isNull(name)) null else optDouble(name).takeIf { it.isFinite() && it in 0.0..5.0 }
 
+    fun hasConnection(context: Context, session: Session?): Boolean {
+        val profile = profile(session) ?: return false
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return prefs.contains("${profile}_address") && prefs.contains("${profile}_code")
+    }
+
+    suspend fun predictedRatings(connection: StarrConnection, ids: Collection<Long>): Map<Long, Double> =
+        withContext(Dispatchers.IO) {
+            buildMap {
+                for (chunk in ids.filter { it > 0 }.distinct().chunked(200)) {
+                    val scores = request(connection, "/ratings?ids=" + chunk.joinToString(","))
+                        .getJSONObject("ratings")
+                    for (id in chunk) scores.rating(id.toString())?.let { put(id, it) }
+                }
+            }
+        }
+
     suspend fun ratings(connection: StarrConnection, profile: String, tmdb: Long): StarrRatings =
         withContext(Dispatchers.IO) {
             require(tmdb > 0)

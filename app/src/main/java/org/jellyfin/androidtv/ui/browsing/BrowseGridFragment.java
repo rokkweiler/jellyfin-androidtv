@@ -185,6 +185,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
         }
 
         setupQueries();
+        if (supportsStarrSort()) sortOptions.put(STARR_SORT_ID, new SortOption("Starr Rating", ItemSortBy.SORT_NAME, SortOrder.ASCENDING, true));
         setupEventListeners();
     }
 
@@ -520,11 +521,17 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
         public String name;
         public ItemSortBy value;
         public SortOrder order;
+        public boolean starr;
 
         public SortOption(String name, ItemSortBy value, SortOrder order) {
+            this(name, value, order, false);
+        }
+
+        public SortOption(String name, ItemSortBy value, SortOrder order, boolean starr) {
             this.name = name;
             this.value = value;
             this.order = order;
+            this.starr = starr;
         }
     }
 
@@ -532,10 +539,24 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
 
     private SortOption getSortOption(ItemSortBy value) {
         for (SortOption sortOption : sortOptions.values()) {
-            if (sortOption.value.equals(value)) return sortOption;
+            if (!sortOption.starr && sortOption.value.equals(value)) return sortOption;
         }
 
         return new SortOption(getString(R.string.lbl_bracket_unknown), ItemSortBy.SORT_NAME, SortOrder.ASCENDING);
+    }
+
+    private static final int STARR_SORT_ID = 100;
+
+    private boolean supportsStarrSort() {
+        if (mRowDef == null || mRowDef.getQueryType() != QueryType.Items || mRowDef.getQuery() == null) return false;
+        var types = mRowDef.getQuery().getIncludeItemTypes();
+        if (types != null && !types.isEmpty() && !types.contains(BaseItemKind.MOVIE)) return false;
+        if (mFolder.getCollectionType() == CollectionType.TVSHOWS || mFolder.getCollectionType() == CollectionType.MUSIC) return false;
+        return true;
+    }
+
+    private SortOption currentSortOption() {
+        return mAdapter.isStarrSort() ? sortOptions.get(STARR_SORT_ID) : getSortOption(mAdapter.getSortBy());
     }
 
     public void setStatusText(String folderName) {
@@ -552,7 +573,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
             text += " " + getString(R.string.lbl_starting_with) + " " + mAdapter.getStartLetter();
         }
 
-        text += " " + getString(R.string.lbl_from) + " '" + folderName + "' " + getString(R.string.lbl_sorted_by) + " " + getSortOption(mAdapter.getSortBy()).name;
+        text += " " + getString(R.string.lbl_from) + " '" + folderName + "' " + getString(R.string.lbl_sorted_by) + " " + currentSortOption().name;
 
         binding.statusText.setText(text);
     }
@@ -944,7 +965,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
                     setItem(null);
                     updateCounter(mAdapter.getTotalItems() > 0 ? 1 : 0);
                 }
-                mLetterButton.setVisibility(ItemSortBy.SORT_NAME.equals(mAdapter.getSortBy()) ? View.VISIBLE : View.GONE);
+                mLetterButton.setVisibility(!mAdapter.isStarrSort() && ItemSortBy.SORT_NAME.equals(mAdapter.getSortBy()) ? View.VISIBLE : View.GONE);
                 if (mAdapter.getItemsLoaded() == 0) {
                     binding.toolBar.requestFocus();
                     if (mGridView != null) mGridView.setFocusable(false);
@@ -970,7 +991,8 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
             buildAdapter();
         }
 
-        mAdapter.setSortBy(getSortOption(libraryPreferences.get(LibraryPreferences.Companion.getSortBy())));
+        mAdapter.setSortBy(sortOptions.containsKey(STARR_SORT_ID) && libraryPreferences.get(LibraryPreferences.Companion.getStarrSort())
+                ? sortOptions.get(STARR_SORT_ID) : getSortOption(libraryPreferences.get(LibraryPreferences.Companion.getSortBy())));
         mAdapter.Retrieve();
     }
 
@@ -985,7 +1007,8 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
             libraryPreferences.set(LibraryPreferences.Companion.getFilterFavoritesOnly(), mAdapter.getFilters().isFavoriteOnly());
             libraryPreferences.set(LibraryPreferences.Companion.getFilterUnwatchedOnly(), mAdapter.getFilters().isUnwatchedOnly());
             libraryPreferences.set(LibraryPreferences.Companion.getSortBy(), mAdapter.getSortBy());
-            libraryPreferences.set(LibraryPreferences.Companion.getSortOrder(), getSortOption(mAdapter.getSortBy()).order);
+            libraryPreferences.set(LibraryPreferences.Companion.getSortOrder(), currentSortOption().order);
+            libraryPreferences.set(LibraryPreferences.Companion.getStarrSort(), mAdapter.isStarrSort());
             return libraryPreferences.commit(continuation);
         });
     }
@@ -1005,13 +1028,17 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
                 PopupMenu sortMenu = new PopupMenu(getActivity(), binding.toolBar, Gravity.END);
                 for (Map.Entry<Integer, SortOption> entry : sortOptions.entrySet()) {
                     MenuItem item = sortMenu.getMenu().add(0, entry.getKey(), entry.getKey(), entry.getValue().name);
-                    item.setChecked(entry.getValue().value.equals(libraryPreferences.get(LibraryPreferences.Companion.getSortBy())));
+                    item.setChecked(entry.getValue() == currentSortOption());
                 }
                 sortMenu.getMenu().setGroupCheckable(0, true, true);
                 sortMenu.setOnMenuItemClickListener(new PopupMenu.OnMenuItemClickListener() {
                     @Override
                     public boolean onMenuItemClick(MenuItem item) {
                         mAdapter.setSortBy(Objects.requireNonNull(sortOptions.get(item.getItemId())));
+                        mCurrentItem = null;
+                        mSelectedPosition = -1;
+                        if (mTouchGrid != null) mTouchGrid.scrollToPosition(0);
+                        if (mGridView != null) mGridView.setSelectedPosition(0);
                         mAdapter.Retrieve();
                         item.setChecked(true);
                         updateDisplayPrefs();

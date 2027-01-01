@@ -21,6 +21,7 @@ import java.util.Locale
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.platform.LocalContext
@@ -299,13 +300,17 @@ fun BaseItemInfoRow(
 		catch (_: Exception) { /* An unavailable optional integration must not break browsing. */ }
 	}
 	val content: @Composable () -> Unit = {
+		starr?.predicted?.let { score ->
+			InfoRowItem(
+				icon = ImageVector.vectorResource(R.drawable.ic_starr_sparkles),
+				iconTint = Color(0xFFB39DFF),
+				contentDescription = "Starr predicted rating",
+			) { Text(String.format(Locale.US, "%.1f", score)) }
+		}
 		item.communityRating?.let { InfoRowCommunityRating(it / 10f) }
 		item.criticRating?.let { InfoRowCriticRating(it / 100f) }
-		starr?.predicted?.let { score ->
-			InfoRowItem(contentDescription = "Starr predicted rating") { Text(String.format(Locale.US, "Starr %.1f/5", score)) }
-		}
 		starr?.personal?.let { score ->
-			InfoRowItem(contentDescription = "Your Starr rating") { Text(String.format(Locale.US, "You %.1f/5", score)) }
+			InfoRowItem(contentDescription = "Your Starr rating") { Text(String.format(Locale.US, "You %.1f", score)) }
 		}
 
 		when (item.type) {

@@ -1,6 +1,13 @@
 package org.jellyfin.androidtv.ui.itemhandling
 
 import android.content.Context
+import android.widget.Toast
+import org.jellyfin.androidtv.integration.starr.StarrClient
+import org.jellyfin.androidtv.auth.repository.SessionRepository
+import org.koin.core.context.GlobalContext
+import org.jellyfin.sdk.model.api.BaseItemDto
+import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.ItemFields
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.lifecycleScope
@@ -559,12 +566,63 @@ fun ItemRowAdapter.retrieveArtists(
 	}
 }
 
+/** Fetch the filtered library before sorting, not just its visible page. */
+fun ItemRowAdapter.retrieveStarrSortedItems(api: ApiClient, query: GetItemsRequest) {
+	val generation = retrievalGeneration
+	ProcessLifecycleOwner.get().lifecycleScope.launch {
+		runCatching {
+			val items = withContext(Dispatchers.IO) {
+				val all = mutableListOf<BaseItemDto>()
+				var start = 0
+				while (true) {
+					val page = api.itemsApi.getItems(query.copy(
+						startIndex = start, limit = 200,
+						fields = query.fields.orEmpty() + ItemFields.PROVIDER_IDS,
+						sortBy = setOf(ItemSortBy.SORT_NAME),
+						sortOrder = setOf(org.jellyfin.sdk.model.api.SortOrder.ASCENDING),
+					)).content
+					all.addAll(page.items)
+					start += page.items.size
+					if (page.items.isEmpty() || start >= page.totalRecordCount) break
+				}
+				all
+			}
+			if (generation != retrievalGeneration) return@launch
+			fun tmdb(item: BaseItemDto): Long? = if (item.type == BaseItemKind.MOVIE)
+				item.providerIds?.entries?.firstOrNull { it.key.equals("Tmdb", true) }?.value?.toLongOrNull()
+			else null
+			val sorted = try {
+				val session = GlobalContext.get().get<SessionRepository>().currentSession.value
+				val profile = StarrClient.profile(session) ?: error("No Starr profile")
+				val connection = StarrClient.load(starrContext, profile) ?: error("No Starr connection")
+				val scores = StarrClient.predictedRatings(connection, items.mapNotNull(::tmdb))
+				items.sortedByDescending { tmdb(it)?.let(scores::get) ?: -1.0 }
+			} catch (e: kotlinx.coroutines.CancellationException) {
+				throw e
+			} catch (_: Exception) {
+				if (generation != retrievalGeneration) return@launch
+				setStarrSort(false)
+				Toast.makeText(starrContext, "Starr sorting unavailable. Check the connection and update Starr.", Toast.LENGTH_LONG).show()
+				items
+			}
+			if (generation != retrievalGeneration) return@launch
+			totalItems = sorted.size
+			replaceAll(sorted.map { BaseItemDtoBaseRowItem(it, preferParentThumb, isStaticHeight) })
+			itemsLoaded = sorted.size
+		}.fold(
+			onSuccess = { if (generation == retrievalGeneration) notifyRetrieveFinished() },
+			onFailure = { error -> if (generation == retrievalGeneration) notifyRetrieveFinished(error as? Exception) },
+		)
+	}
+}
+
 fun ItemRowAdapter.retrieveItems(
 	api: ApiClient,
 	query: GetItemsRequest,
 	startIndex: Int,
 	batchSize: Int
 ) {
+	val generation = retrievalGeneration
 	ProcessLifecycleOwner.get().lifecycleScope.launch {
 		runCatching {
 			val response = withContext(Dispatchers.IO) {
@@ -576,6 +634,7 @@ fun ItemRowAdapter.retrieveItems(
 				).content
 			}
 
+			if (generation != retrievalGeneration) return@launch
 			totalItems = response.totalRecordCount
 			setItems(
 				items = response.items,
@@ -590,8 +649,8 @@ fun ItemRowAdapter.retrieveItems(
 
 			if (itemsLoaded == 0) removeRow()
 		}.fold(
-			onSuccess = { notifyRetrieveFinished() },
-			onFailure = { error -> notifyRetrieveFinished(error as? Exception) }
+			onSuccess = { if (generation == retrievalGeneration) notifyRetrieveFinished() },
+			onFailure = { error -> if (generation == retrievalGeneration) notifyRetrieveFinished(error as? Exception) }
 		)
 	}
 }
