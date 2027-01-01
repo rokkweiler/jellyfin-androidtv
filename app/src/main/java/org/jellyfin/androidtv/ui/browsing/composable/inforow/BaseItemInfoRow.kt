@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import org.jellyfin.androidtv.util.isHandheldDevice
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
@@ -195,6 +196,7 @@ fun BaseItemInfoRow(
 	mediaSource: MediaSourceInfo?,
 	includeRuntime: Boolean,
 	detailPills: Boolean = false,
+    compact: Boolean = false,
 ) {
 	val userPreferences = koinInject<UserPreferences>()
 
@@ -355,7 +357,13 @@ fun BaseItemInfoRow(
 			}
 		}
 	}
-	if (LocalContext.current.isHandheldDevice()) {
+	if (compact) {
+        CompositionLocalProvider(LocalCompactInfoRow provides true) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+                itemVerticalAlignment = Alignment.CenterVertically) { content() }
+        }
+    } else if (LocalContext.current.isHandheldDevice()) {
 		FlowRow(
 			horizontalArrangement = Arrangement.spacedBy(6.dp),
 			verticalArrangement = Arrangement.spacedBy(2.dp),

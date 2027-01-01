@@ -149,7 +149,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
         // top + bottom in dp, elements scale with density so adjust accordingly
         mGridHeight = Math.round(display.heightPixels / getResources().getDisplayMetrics().density - 130.6f);
         mGridWidth = Math.round(display.widthPixels / getResources().getDisplayMetrics().density);
-        if (sharedToolbar()) mGridHeight = Math.max(100, Math.round(display.heightPixels / getResources().getDisplayMetrics().density - 104));
+        if (sharedToolbar()) mGridHeight = Math.max(100, Math.round(display.heightPixels / getResources().getDisplayMetrics().density - 56));
 
 
         mActivity = getActivity();
@@ -252,58 +252,12 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
             binding.npBug.setVisibility(View.GONE);
             binding.toolBar.setVisibility(View.GONE);
 
-            // A single compact information strip on TV and wide landscape.
-            // On a narrow phone, keep two small rows so ratings can wrap.
-            int screenWidth = getResources().getConfiguration().screenWidthDp;
-            boolean wideHeader = !handheld || screenWidth >= 650;
-            int margin = Utils.convertDpToPixel(requireContext(), handheld ? 10 : 24);
-            int gap = Utils.convertDpToPixel(requireContext(), wideHeader ? 12 : 2);
-            android.widget.LinearLayout header = new android.widget.LinearLayout(requireContext());
-            header.setId(View.generateViewId());
-            header.setOrientation(wideHeader ? android.widget.LinearLayout.HORIZONTAL : android.widget.LinearLayout.VERTICAL);
-            header.setGravity(Gravity.CENTER_VERTICAL);
-            header.setClipChildren(true);
-            header.setClipToPadding(true);
-
-            // Reparent the existing views: metadata and live Starr binding remain
-            // unchanged, but now have a real reserved strip independent of the grid.
-            binding.getRoot().removeView(binding.title);
-            binding.getRoot().removeView(binding.infoRow);
-            binding.title.setMinHeight(0);
-            binding.title.setTextSize(wideHeader ? 24 : 21);
-            binding.title.setSingleLine(true);
-            binding.title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            binding.title.setGravity(Gravity.CENTER_VERTICAL);
-            binding.title.setMaxWidth(wideHeader
-                    ? Utils.convertDpToPixel(requireContext(), Math.max(120, (screenWidth - 48) * 42 / 100))
-                    : Integer.MAX_VALUE);
-            android.widget.LinearLayout.LayoutParams titleParams = new android.widget.LinearLayout.LayoutParams(
-                    wideHeader ? ViewGroup.LayoutParams.WRAP_CONTENT : ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (wideHeader) titleParams.setMarginEnd(gap);
-            else titleParams.bottomMargin = gap;
-            header.addView(binding.title, titleParams);
-
-            binding.infoRow.setMinimumHeight(0);
-            binding.infoRow.setGravity(Gravity.CENTER_VERTICAL);
-            android.widget.LinearLayout.LayoutParams infoParams = new android.widget.LinearLayout.LayoutParams(
-                    wideHeader ? 0 : ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (wideHeader) infoParams.weight = 1f;
-            header.addView(binding.infoRow, infoParams);
-
-            RelativeLayout.LayoutParams headerParams = new RelativeLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    wideHeader ? Utils.convertDpToPixel(requireContext(), 34) : ViewGroup.LayoutParams.WRAP_CONTENT);
-            headerParams.addRule(RelativeLayout.ALIGN_PARENT_TOP);
-            headerParams.addRule(RelativeLayout.ALIGN_PARENT_START);
-            headerParams.setMarginStart(margin);
-            headerParams.setMarginEnd(margin);
-            binding.getRoot().addView(header, headerParams);
-
+            // No persistent selected-item header; the focused card owns its metadata.
+            binding.title.setVisibility(View.GONE);
+            binding.infoRow.setVisibility(View.GONE);
             rows.removeRule(RelativeLayout.BELOW);
-            rows.addRule(RelativeLayout.BELOW, header.getId());
-            rows.topMargin = Utils.convertDpToPixel(requireContext(), 2);
+            rows.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+            rows.topMargin = 0;
         }
         binding.rowsFragment.setLayoutParams(rows);
         // Outer viewport is a hard clip boundary. The inner Leanback grid may
@@ -512,7 +466,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
         mTouchAdapter.setAdapterListener(new ItemBridgeAdapter.AdapterListener() {
             @Override public void onBind(ItemBridgeAdapter.ViewHolder holder) {
                 View card = holder.getViewHolder().view;
-                setTouchHighlight(card, holder.getItem() == mCurrentItem && mCurrentItem != null);
+                setTouchHighlight(holder.getViewHolder(), holder.getItem() == mCurrentItem && mCurrentItem != null);
                 card.setOnClickListener(v -> {
                     if (holder.getBindingAdapterPosition() != RecyclerView.NO_POSITION)
                         mClickedListener.onItemClicked(holder.getViewHolder(), holder.getItem(), null, null);
@@ -525,7 +479,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
                 });
             }
             @Override public void onUnbind(ItemBridgeAdapter.ViewHolder holder) {
-                setTouchHighlight(holder.getViewHolder().view, false);
+                setTouchHighlight(holder.getViewHolder(), false);
                 holder.getViewHolder().view.setOnClickListener(null);
                 holder.getViewHolder().view.setOnLongClickListener(null);
             }
@@ -544,7 +498,9 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
         updateAdapter();
     }
 
-    private void setTouchHighlight(View card, boolean selected) {
+    private void setTouchHighlight(Presenter.ViewHolder holder, boolean selected) {
+        View card = holder.view;
+        if (mCardPresenter != null) mCardPresenter.setTouchSelected(holder, selected);
         if (!selected) { card.setForeground(null); return; }
         android.graphics.drawable.GradientDrawable outline = new android.graphics.drawable.GradientDrawable();
         outline.setColor(android.graphics.Color.TRANSPARENT);
@@ -557,10 +513,10 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
         if (mTouchGrid != null) {
             RecyclerView.ViewHolder previous = mSelectedPosition >= 0 ? mTouchGrid.findViewHolderForAdapterPosition(mSelectedPosition) : null;
             if (previous instanceof ItemBridgeAdapter.ViewHolder)
-                setTouchHighlight(((ItemBridgeAdapter.ViewHolder) previous).getViewHolder().view, false);
+                setTouchHighlight(((ItemBridgeAdapter.ViewHolder) previous).getViewHolder(), false);
             RecyclerView.ViewHolder current = mTouchGrid.findViewHolderForAdapterPosition(position);
             if (current instanceof ItemBridgeAdapter.ViewHolder)
-                setTouchHighlight(((ItemBridgeAdapter.ViewHolder) current).getViewHolder().view, true);
+                setTouchHighlight(((ItemBridgeAdapter.ViewHolder) current).getViewHolder(), true);
         }
         mSelectedPosition = position;
         updateCounter(position + 1);
@@ -609,6 +565,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
 
 
     public void setItem(BaseRowItem item) {
+        if (sharedToolbar()) return;
         if (item != null) {
             binding.title.setText(item.getFullName(requireContext()));
             InfoLayoutHelper.addInfoRow(requireContext(), item.getBaseItem(), binding.infoRow, true);
@@ -1016,7 +973,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
     }
 
     private void buildAdapter() {
-        mCardPresenter = new CardPresenter(false, mImageType, mCardHeight, true);
+        mCardPresenter = new CardPresenter(false, mImageType, mCardHeight, true, sharedToolbar());
 
         Timber.d("buildAdapter cardHeight <%s> getCardWidthBy <%s> chunks <%s> type <%s>", mCardHeight, (int) getCardWidthBy(mCardHeight, mImageType, mFolder), mRowDef.getChunkSize(), mRowDef.getQueryType().toString());
 
@@ -1393,8 +1350,10 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
                 backgroundService.getValue().clearBackgrounds();
             } else {
                 mCurrentItem = (BaseRowItem) item;
-                binding.title.setText(mCurrentItem.getName(requireContext()));
-                binding.infoRow.removeAllViews();
+                if (!sharedToolbar()) {
+                    binding.title.setText(mCurrentItem.getName(requireContext()));
+                    binding.infoRow.removeAllViews();
+                }
                 mHandler.postDelayed(mDelayedSetItem, VIEW_SELECT_UPDATE_DELAY);
 
                 if (!determiningPosterSize)

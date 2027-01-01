@@ -3,11 +3,15 @@ package org.jellyfin.androidtv.ui.presentation
 import android.view.KeyEvent
 import android.view.ViewGroup
 import android.widget.ImageView
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -21,9 +25,16 @@ import org.jellyfin.androidtv.integration.starr.StarrDiscover
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import org.jellyfin.androidtv.ui.browsing.composable.inforow.BaseItemInfoRow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
@@ -68,8 +79,10 @@ class CardPresenter(
 	val imageType: ImageType,
 	val staticHeight: Int,
 	val uniformAspect: Boolean,
+    val revealSelection: Boolean,
 ) : Presenter() {
-	constructor(showInfo: Boolean, imageType: ImageType, staticHeight: Int) : this(showInfo, imageType, staticHeight, false)
+	constructor(showInfo: Boolean, imageType: ImageType, staticHeight: Int, uniformAspect: Boolean) : this(showInfo, imageType, staticHeight, uniformAspect, false)
+    constructor(showInfo: Boolean, imageType: ImageType, staticHeight: Int) : this(showInfo, imageType, staticHeight, false)
 	constructor(showInfo: Boolean, staticHeight: Int) : this(showInfo, ImageType.POSTER, staticHeight)
 	constructor(showInfo: Boolean) : this(showInfo, 150)
 	constructor() : this(true)
@@ -103,7 +116,11 @@ class CardPresenter(
 		viewHolder.unbind()
 	}
 
-	private inner class CardViewHolder(composeView: ComposeView) : ViewHolder(composeView) {
+	fun setTouchSelected(holder: Presenter.ViewHolder, selected: Boolean) {
+        if (holder is CardViewHolder) holder.setTouchSelected(selected)
+    }
+
+    private inner class CardViewHolder(composeView: ComposeView) : ViewHolder(composeView) {
 		private val _item = MutableStateFlow<BaseRowItem?>(null)
 		private val _focused = MutableStateFlow(false)
 
@@ -125,14 +142,15 @@ class CardPresenter(
 				} else Modifier
 
 				val content: @Composable () -> Unit = {
-					CardViewHolderContent(
+					key(item?.itemId) { CardViewHolderContent(
 						item = item,
 						focused = focused,
 						showInfo = showInfo,
 						imageType = imageType,
 						staticHeight = staticHeight,
 						uniformAspect = uniformAspect,
-					)
+                        revealSelection = revealSelection,
+					) }
 				}
 				if (composeView.context.isHandheldDevice()) Box(modifier = tapModifier, content = { content() })
 				else content()
@@ -142,7 +160,9 @@ class CardPresenter(
 			composeView.onFocusChangeListener = { _, focused -> _focused.value = focused }
 		}
 
-		fun bind(item: BaseRowItem) {
+		fun setTouchSelected(selected: Boolean) { _focused.value = selected }
+
+        fun bind(item: BaseRowItem) {
 			_item.value = item
 			_focused.value = view.isFocused
 		}
@@ -310,6 +330,7 @@ private fun CardViewHolderContent(
 	imageType: ImageType,
 	staticHeight: Int,
 	uniformAspect: Boolean,
+    revealSelection: Boolean,
 ) {
 	val context = LocalContext.current
 	val localDensity = LocalDensity.current
@@ -329,11 +350,17 @@ private fun CardViewHolderContent(
 		else -> DpSize(150.dp * aspectRatio, 150.dp)
 	}
 
-	val usePreview = displayConfig.overrideShowInfo ?: showInfo
+	val reveal = revealSelection && item.baseItem != null
+    val usePreview = !reveal && (displayConfig.overrideShowInfo ?: showInfo)
+    val progress by animateFloatAsState(if (reveal && focused) 1f else 0f, tween(180), label = "posterDetails")
+    var panelHeight by remember(item) { mutableStateOf(0) }
 
 	val card = @Composable {
 		ItemCard(
 			image = {
+                Box(Modifier.fillMaxSize().graphicsLayer {
+                    translationY = -panelHeight * progress
+                }) {
 				if (item is org.jellyfin.androidtv.ui.home.HomePreviewItem && item.film == null) {
                     Text("More  ›", modifier = Modifier.align(Alignment.Center), textAlign = TextAlign.Center)
                 } else if (item.baseItem?.type == BaseItemKind.MOVIE) {
@@ -394,9 +421,10 @@ private fun CardViewHolderContent(
 							.align(Alignment.Center)
 					)
 				}
+                }
 			},
 			overlay = {
-				val showInfo = !usePreview && item.showCardInfoOverlay
+				val showInfo = !reveal && !usePreview && item.showCardInfoOverlay
 				item.baseItem?.let { baseItem ->
 					ItemCardBaseItemOverlay(
 						item = baseItem,
@@ -426,7 +454,28 @@ private fun CardViewHolderContent(
 							}
 						}
 					)
-				}
+                }
+                if (reveal && (focused || progress > 0f)) {
+                    item.baseItem?.let { baseItem ->
+                        Column(
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .heightIn(max = size.height * 0.78f)
+                                .onSizeChanged { panelHeight = it.height }
+                                .graphicsLayer {
+                                    translationY = panelHeight * (1f - progress)
+                                    alpha = if (panelHeight == 0) 0f else 1f
+                                }
+                                .background(Color(0xFF202127))
+                                .padding(horizontal = 6.dp, vertical = 5.dp)
+                        ) {
+                            Text(title.orEmpty(), color = Color.White, fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            BaseItemInfoRow(baseItem, baseItem.mediaSources?.firstOrNull(),
+                                includeRuntime = true, compact = true)
+                        }
+                    }
+                }
 			},
 			modifier = Modifier
 				.size(size)

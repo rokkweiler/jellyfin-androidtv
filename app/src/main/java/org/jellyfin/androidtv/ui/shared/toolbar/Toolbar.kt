@@ -48,7 +48,7 @@ fun Toolbar(
 		modifier = modifier.then(
 			when {
                 !balanced && handheld -> Modifier.height(48.dp).padding(horizontal = 8.dp)
-                !balanced -> Modifier.height(64.dp).padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 4.dp)
+                !balanced -> Modifier.height(52.dp).padding(horizontal = 24.dp, vertical = 4.dp)
                 handheld -> Modifier.height(64.dp).padding(horizontal = 8.dp)
                 else -> Modifier.height(95.dp).overscan()
             }
@@ -94,7 +94,8 @@ fun ToolbarLayout(
 
 	val startWidth = startPlaceables.maxOfOrNull { it.width } ?: 0
     val endWidth = endPlaceables.maxOfOrNull { it.width } ?: 0
-    val centerWidth = (constraints.maxWidth - if (balanced) 2 * sideWidth else startWidth + endWidth).coerceAtLeast(0)
+    val gap = if (!balanced && endWidth > 0) 8.dp.roundToPx() else 0
+    val centerWidth = (constraints.maxWidth - if (balanced) 2 * sideWidth else startWidth + endWidth + gap).coerceAtLeast(0)
 	val centerPlaceables = subcompose("center", content = center)
 		.map { it.measure(constraints.copy(minWidth = 0, maxWidth = centerWidth)) }
 
@@ -106,7 +107,7 @@ fun ToolbarLayout(
 
 	layout(constraints.maxWidth, height) {
 		startPlaceables.forEach { it.placeRelative(0, (height - it.height) / 2) }
-		centerPlaceables.forEach { it.place(if (balanced) (constraints.maxWidth - it.width) / 2 else startWidth + (centerWidth - it.width) / 2, (height - it.height) / 2) }
+		centerPlaceables.forEach { it.place(if (balanced) (constraints.maxWidth - it.width) / 2 else ((constraints.maxWidth - it.width) / 2).coerceIn(startWidth, (constraints.maxWidth - endWidth - gap - it.width).coerceAtLeast(startWidth)), (height - it.height) / 2) }
 		endPlaceables.forEach { it.placeRelative(constraints.maxWidth - it.width, (height - it.height) / 2) }
 	}
 }

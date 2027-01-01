@@ -177,7 +177,6 @@ private fun MainToolbar(
 					)
 				}
 
-				if (controls == null) ToolbarClock()
 			}
 		}
 	)
