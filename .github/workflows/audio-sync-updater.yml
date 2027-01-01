@@ -1,0 +1,85 @@
+name: Signed Jellyfin Audio Sync
+on:
+  push:
+    branches: [audio-sync-updater]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    outputs:
+      signed: ${{ steps.signing.outputs.signed }}
+      version: ${{ steps.signing.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-37.0'
+      - name: Prepare permanent signing key
+        id: signing
+        env:
+          SIGNING_BUNDLE: ${{ secrets.JELLYFIN_SIGNING_BUNDLE }}
+        run: |
+          echo "version=$((1000000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
+          if [ -z "$SIGNING_BUNDLE" ]; then
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Signing bundle not configured; compile check only, no APK published."
+            exit 0
+          fi
+          umask 077
+          password="$(printf '%s\n' "$SIGNING_BUNDLE" | sed -n '1p')"
+          encoded="$(printf '%s\n' "$SIGNING_BUNDLE" | sed -n '2p' | tr -d '\r')"
+          test -n "$password"
+          test -n "$encoded"
+          echo "::add-mask::$password"
+          echo "::add-mask::$encoded"
+          printf '%s' "$encoded" | base64 --decode > "$RUNNER_TEMP/jellyfin-signing.p12"
+          printf 'JELLYFIN_KEYSTORE=%s\nJELLYFIN_KEY_PASSWORD=%s\n' "$RUNNER_TEMP/jellyfin-signing.p12" "$password" >> "$GITHUB_ENV"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+      - name: Build APK
+        run: ./gradlew :app:assembleDebug --no-daemon
+      - name: Verify and prepare signed APK
+        if: steps.signing.outputs.signed == 'true'
+        run: |
+          mapfile -t apks < <(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk')
+          test "${#apks[@]}" -eq 1
+          cp "${apks[0]}" "$RUNNER_TEMP/jellyfin-audio-sync.apk"
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          test -x "$apksigner"
+          "$apksigner" verify --verbose "$RUNNER_TEMP/jellyfin-audio-sync.apk"
+      - uses: actions/upload-artifact@v4
+        if: steps.signing.outputs.signed == 'true'
+        with:
+          name: jellyfin-audio-sync-signed
+          path: ${{ runner.temp }}/jellyfin-audio-sync.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Remove temporary signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/jellyfin-signing.p12"
+  publish:
+    needs: build
+    if: needs.build.outputs.signed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: jellyfin-audio-sync-signed
+      - name: Publish signed update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          gh release create "audio-sync-v$VERSION" jellyfin-audio-sync.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Jellyfin Audio Sync build $VERSION" --notes "Unofficial Jellyfin 0.20.3 audio-sync fork. Includes the 25 ms playback overlay and in-app signed update checks."
