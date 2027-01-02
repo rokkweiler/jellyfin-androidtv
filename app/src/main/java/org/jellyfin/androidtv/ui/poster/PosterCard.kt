@@ -2,7 +2,7 @@ package org.jellyfin.androidtv.ui.poster
 
 import android.graphics.Bitmap
 import android.util.LruCache
-import androidx.compose.animation.core.State
+import androidx.compose.runtime.State
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background

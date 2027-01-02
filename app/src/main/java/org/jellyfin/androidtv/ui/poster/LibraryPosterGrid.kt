@@ -2,15 +2,18 @@ package org.jellyfin.androidtv.ui.poster
 
 import android.content.Context
 import android.view.KeyEvent
+import android.view.ViewGroup
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
+import androidx.core.view.doOnAttach
 import androidx.leanback.widget.ObjectAdapter
 import org.jellyfin.androidtv.constant.ImageType
 import org.jellyfin.androidtv.ui.itemhandling.BaseRowItem
 import org.jellyfin.androidtv.ui.itemhandling.ItemRowAdapter
 import org.jellyfin.androidtv.util.getActivity
+import org.jellyfin.androidtv.util.isHandheldDevice
 import java.util.function.Consumer
 
 /** Shows the items of an [ItemRowAdapter], which does the loading, filtering and sorting of a library, in a [PosterGrid]. */
@@ -35,6 +38,12 @@ class LibraryPosterGrid(
 	}
 
 	val view = ComposeView(context).apply {
+		// Without this the views around the grid cut off enlarged posters and their shadow at the tabs
+		doOnAttach { view ->
+			if (!context.isHandheldDevice()) generateSequence(view.parent) { it.parent }
+				.filterIsInstance<ViewGroup>()
+				.forEach { it.clipChildren = false }
+		}
 		setContent {
 			PosterGrid(
 				items = items,
