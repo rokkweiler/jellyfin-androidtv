@@ -47,6 +47,19 @@ if not tap('id/username$',3): tap('use_credentials'); tap('id/username$')
 adb('input text test'); key(61); adb('input text test'); key(66); time.sleep(2)
 if any('id/password' in n.get('resource-id','') for n in nodes()): tap('id/confirm')
 time.sleep(12); show('home'); crashed('login')
+def home():
+    clear(); adb(f'am force-stop {P}'); adb(f'monkey -p {P} -c android.intent.category.LEANBACK_LAUNCHER 1'); time.sleep(16)
+for idx in range(5):
+    home(); key(20,gap=1.5)
+    for _ in range(idx): key(22)
+    if idx==0: show('home discover row')
+    key(23); time.sleep(2 if idx%2 else 7); show('starr details %d'%idx)
+    hit=False
+    for n,k in enumerate([20,20,22,22,21,20,19,19]):
+        key(k,gap=1.2)
+        if crashed(f'starr film {idx} key#{n} {k}'): hit=True; break
+    print('RESULT starr',idx,'CRASH' if hit else 'ok')
+    if not hit: show('starr after')
 for f in films:
     clear(); adb(f'am force-stop {P}'); u=f['Id']; u='-'.join([u[:8],u[8:12],u[12:16],u[16:20],u[20:]])
     adb(f'am start -n {P}/org.jellyfin.androidtv.ui.startup.StartupActivity --es ItemId {u}'); time.sleep(11)
