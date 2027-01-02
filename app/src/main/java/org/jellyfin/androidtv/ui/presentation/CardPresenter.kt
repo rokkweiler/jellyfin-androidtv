@@ -366,7 +366,7 @@ private fun CardViewHolderContent(
                     Text("More  ›", modifier = Modifier.align(Alignment.Center), textAlign = TextAlign.Center)
                 } else if (item.baseItem?.type == BaseItemKind.MOVIE) {
                     val api = koinInject<ApiClient>()
-                    val primary = if (item is org.jellyfin.androidtv.ui.home.HomePreviewItem) item.film?.posterUrl
+                    val primary = if (item is org.jellyfin.androidtv.ui.home.HomePreviewItem) item.film?.cardPosterUrl
                         else image?.getUrl(api,
                             maxWidth = with(localDensity) { size.width.roundToPx() },
                             maxHeight = with(localDensity) { size.height.roundToPx() })
