@@ -195,7 +195,7 @@ class StarrDiscoverFragment : Fragment() {
                                     modifier = Modifier.align(Alignment.Center).padding(8.dp),
                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                 if (film.posterUrl != null) coil3.compose.AsyncImage(
-                                    model = film.posterUrl,
+                                    model = film.cardPosterUrl,
                                     imageLoader = imageLoader,
                                     contentDescription = film.title,
                                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,

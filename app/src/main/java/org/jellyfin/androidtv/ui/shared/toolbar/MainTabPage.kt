@@ -1,8 +1,6 @@
 package org.jellyfin.androidtv.ui.shared.toolbar
 
-import android.view.KeyEvent as AndroidKeyEvent
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -13,7 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import org.jellyfin.androidtv.auth.repository.SessionRepository
@@ -24,7 +21,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import org.jellyfin.sdk.model.api.CollectionType
 import org.jellyfin.androidtv.integration.starr.StarrClient
-import org.jellyfin.androidtv.ui.browsing.MainActivity
 import org.jellyfin.androidtv.ui.navigation.Destinations
 import org.jellyfin.androidtv.ui.navigation.NavigationRepository
 import org.jellyfin.androidtv.util.isHandheldDevice
@@ -50,12 +46,6 @@ internal class MainTabState(val active: MainToolbarActiveButton, private val nav
         switching = true
         navigation.navigate(tab.destination(), replace = true)
         return true
-    }
-
-    fun shift(direction: Int): Boolean {
-        val index = tabs.indexOfFirst { it == active || (it is MainToolbarActiveButton.Library && active is MainToolbarActiveButton.Library && it.id == active.id) }
-        if (index < 0) return false
-        return tabs.getOrNull(index + direction)?.let { open(it) } ?: false
     }
 }
 
@@ -119,12 +109,6 @@ fun MainTabPage(active: MainToolbarActiveButton, content: @Composable ColumnScop
         (if (showStarr) listOf(MainToolbarActiveButton.Discover, MainToolbarActiveButton.Downloads) else emptyList()) +
         MainToolbarActiveButton.Search
     val focusManager = LocalFocusManager.current
-    val activity = LocalActivity.current as? MainActivity
-    DisposableEffect(activity, state, handheld) {
-        val edge: (Int) -> Boolean = { state.shift(it) }
-        if (!handheld) activity?.mainTabEdge = edge
-        onDispose { if (activity != null && activity.mainTabEdge === edge) activity.mainTabEdge = null }
-    }
     BackHandler(enabled = !handheld && !state.activeFocused) {
         // Clear the native Leanback/Compose focus first, including focus on lower rows.
         focusManager.clearFocus(force = true)
@@ -134,26 +118,10 @@ fun MainTabPage(active: MainToolbarActiveButton, content: @Composable ColumnScop
         Column(Modifier.fillMaxSize()) {
             MainToolbar(active)
             val modifier = if (handheld) Modifier else Modifier
-                .onKeyEvent { event ->
-                    val key = event.nativeKeyEvent
-                    val dir = when (key.keyCode) {
-                        AndroidKeyEvent.KEYCODE_DPAD_LEFT -> -1
-                        AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> 1
-                        else -> 0
-                    }
-                    if (dir == 0 || key.action != AndroidKeyEvent.ACTION_DOWN) false
-                    else {
-                        val moved = focusManager.moveFocus(if (dir < 0) FocusDirection.Left else FocusDirection.Right)
-                        moved || (key.repeatCount == 0 && state.shift(dir))
-                    }
-                }
                 .focusProperties {
                     onExit = {
-                        when (requestedFocusDirection) {
-                            FocusDirection.Left -> { state.shift(-1); cancelFocusChange() }
-                            FocusDirection.Right -> { state.shift(1); cancelFocusChange() }
-                            else -> Unit
-                        }
+                        // Left and right stay within the page. Back or up reaches the tabs.
+                        if (requestedFocusDirection == FocusDirection.Left || requestedFocusDirection == FocusDirection.Right) cancelFocusChange()
                     }
                 }
                 .focusGroup()

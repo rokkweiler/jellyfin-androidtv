@@ -3,8 +3,6 @@ package org.jellyfin.androidtv.ui.browsing
 import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
-import android.view.FocusFinder
-import androidx.leanback.widget.BaseGridView
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -59,26 +57,26 @@ class MainActivity : FragmentActivity() {
 	private val workManager by inject<WorkManager>()
     private val api by inject<ApiClient>()
 
-    internal var mainTabEdge: ((Int) -> Boolean)? = null
+	/**
+	 * A page can be replaced while one of its cards is focused, leaving a focused view that is no longer part of the window.
+	 * Searching for the next focus from such a view throws an exception, so let go of it before handling the key.
+	 */
+	override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+		val focused = currentFocus
+		if (event.action == KeyEvent.ACTION_DOWN && focused != null && !focused.isInWindow()) {
+			Timber.w("Clearing focus from a removed view")
+			window.decorView.clearFocus()
+		}
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val direction = when (event.keyCode) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> -1
-            KeyEvent.KEYCODE_DPAD_RIGHT -> 1
-            else -> 0
-        }
-        if (direction != 0 && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && mainTabEdge != null) {
-            val focused = currentFocus
-            var ancestor = focused?.parent
-            while (ancestor != null && ancestor !is BaseGridView) ancestor = ancestor.parent
-            val grid = ancestor as? BaseGridView
-            if (grid != null && focused != null && !grid.canScrollHorizontally(direction)) {
-                val next = FocusFinder.getInstance().findNextFocus(grid, focused, if (direction < 0) View.FOCUS_LEFT else View.FOCUS_RIGHT)
-                if ((next == null || next == focused) && mainTabEdge?.invoke(direction) == true) return true
-            }
-        }
-        return super.dispatchKeyEvent(event)
-    }
+		return super.dispatchKeyEvent(event)
+	}
+
+	private fun View.isInWindow(): Boolean {
+		val root = window.decorView
+		var view: View? = this
+		while (view != null && view !== root) view = view.parent as? View
+		return view === root
+	}
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		applyTheme()
