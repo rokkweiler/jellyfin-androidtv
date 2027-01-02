@@ -181,7 +181,8 @@ public class HorizontalGridPresenter extends Presenter {
         vh.getGridView().setNumRows(mNumRows);
         vh.mInitialized = true;
 
-        vh.mItemBridgeAdapter.setWrapper(mWrapper);
+        // The wrapper clips its card, cutting off the shadow of posters
+        if (needsDefaultShadow()) vh.mItemBridgeAdapter.setWrapper(mWrapper);
         if (needsDefaultShadow() || areChildRoundedCornersEnabled()) {
             ShadowOverlayContainer.prepareParentForShadow(vh.getGridView());
             ((ViewGroup) vh.view).setClipChildren(false);

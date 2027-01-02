@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +35,7 @@ fun SearchVoiceInput(
 	onQueryChange: (query: String) -> Unit,
 	onQuerySubmit: () -> Unit,
 	modifier: Modifier = Modifier,
+	autoStart: Boolean = false,
 ) {
 	val context = LocalContext.current
 	val recognizer = rememberSpeechRecognizer(
@@ -64,6 +66,10 @@ fun SearchVoiceInput(
 			}
 		}
 	)
+
+	LaunchedEffect(Unit) {
+		if (autoStart) recognizer.startListening()
+	}
 
 	Box(modifier = modifier.wrapContentSize(), contentAlignment = Alignment.Center) {
 		// Draw pulsing background

@@ -1,40 +1,35 @@
 package org.jellyfin.androidtv.ui.presentation
 
+import android.content.Context
 import android.view.KeyEvent
+import androidx.compose.ui.platform.AbstractComposeView
+import androidx.leanback.widget.BaseGridView
+import androidx.leanback.widget.VerticalGridView
+import org.jellyfin.androidtv.ui.poster.ItemPosterCard
+import org.jellyfin.androidtv.ui.poster.isPoster
+import org.jellyfin.androidtv.ui.poster.posterHighlight
+import org.jellyfin.androidtv.ui.poster.rememberPosterHighlight
 import android.view.ViewGroup
 import android.widget.ImageView
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.CancellationException
-import org.jellyfin.androidtv.integration.starr.StarrDiscover
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
-import org.jellyfin.androidtv.ui.browsing.composable.inforow.BaseItemInfoRow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
@@ -88,7 +83,7 @@ class CardPresenter(
 	constructor() : this(true)
 
 	override fun onCreateViewHolder(parent: ViewGroup): ViewHolder {
-		val view = ComposeView(parent.context).apply {
+		val view = CardView(parent.context).apply {
 			setParentCompositionContext(parent.findViewTreeCompositionContext())
 			setViewTreeLifecycleOwner(parent.findViewTreeLifecycleOwner())
 			setViewTreeSavedStateRegistryOwner(parent.findViewTreeSavedStateRegistryOwner())
@@ -120,7 +115,7 @@ class CardPresenter(
         if (holder is CardViewHolder) holder.setTouchSelected(selected)
     }
 
-    private inner class CardViewHolder(composeView: ComposeView) : ViewHolder(composeView) {
+    private inner class CardViewHolder(composeView: CardView) : ViewHolder(composeView) {
 		private val _item = MutableStateFlow<BaseRowItem?>(null)
 		private val _focused = MutableStateFlow(false)
 
@@ -322,6 +317,45 @@ private fun BaseRowItem.getDisplayConfig(imageType: ImageType, uniformAspect: Bo
 	)
 }
 
+/**
+ * Leanback enlarges cards the moment they're focused and clips everything drawn outside of them. Cards do their own enlarging, which
+ * waits while scrolling fast, and have shadows that fall over the cards around them.
+ */
+private class CardView(context: Context) : AbstractComposeView(context) {
+	private var content by mutableStateOf<(@Composable () -> Unit)?>(null)
+
+	fun setContent(value: @Composable () -> Unit) {
+		content = value
+	}
+
+	@Composable
+	override fun Content() {
+		content?.invoke()
+	}
+
+	override fun setScaleX(scaleX: Float) = Unit
+	override fun setScaleY(scaleY: Float) = Unit
+
+	override fun onAttachedToWindow() {
+		super.onAttachedToWindow()
+		if (context.isHandheldDevice()) return
+
+		val ancestors = generateSequence(parent) { it.parent }.take(MAX_DEPTH).filterIsInstance<ViewGroup>().toList()
+		val outerGrid = ancestors.indexOfFirst { it is VerticalGridView }.takeIf { it >= 0 } ?: ancestors.indexOfFirst { it is BaseGridView }
+		for (ancestor in ancestors.take(outerGrid + 1)) {
+			ancestor.clipChildren = false
+			if (ancestor is BaseGridView) {
+				ancestor.clipToPadding = false
+				ancestor.setFocusDrawingOrderEnabled(true)
+			}
+		}
+	}
+
+	private companion object {
+		private const val MAX_DEPTH = 10
+	}
+}
+
 @Composable
 @Stable
 private fun CardViewHolderContent(
@@ -351,48 +385,19 @@ private fun CardViewHolderContent(
 		else -> DpSize(150.dp * aspectRatio, 150.dp)
 	}
 
-	val reveal = revealSelection && item.baseItem != null
-    val usePreview = !reveal && (displayConfig.overrideShowInfo ?: showInfo)
-    val progress by animateFloatAsState(if (reveal && focused) 1f else 0f, tween(180), label = "posterDetails")
-    var panelHeight by remember(item) { mutableStateOf(0) }
+	// Phones can't highlight a card to show what it is, so keep the names in rows there
+	if (item.baseItem != null && (revealSelection || (item.isPoster && !context.isHandheldDevice()))) {
+		ItemPosterCard(item = item, focused = focused, size = size, imageType = imageType)
+		return
+	}
+
+	val usePreview = displayConfig.overrideShowInfo ?: showInfo
+	val highlight = rememberPosterHighlight(focused)
 
 	val card = @Composable {
 		ItemCard(
 			image = {
-                Box(Modifier.fillMaxSize().then(if (reveal) Modifier.graphicsLayer {
-                    translationY = -panelHeight * progress
-                } else Modifier)) {
-				if (item is org.jellyfin.androidtv.ui.home.HomePreviewItem && item.film == null) {
-                    Text("More  ›", modifier = Modifier.align(Alignment.Center), textAlign = TextAlign.Center)
-                } else if (item.baseItem?.type == BaseItemKind.MOVIE) {
-                    val api = koinInject<ApiClient>()
-                    val primary = if (item is org.jellyfin.androidtv.ui.home.HomePreviewItem) item.film?.cardPosterUrl
-                        else image?.getUrl(api,
-                            maxWidth = with(localDensity) { size.width.roundToPx() },
-                            maxHeight = with(localDensity) { size.height.roundToPx() })
-                    val tmdb = item.baseItem?.providerIds?.entries?.firstOrNull { it.key.equals("Tmdb", true) }?.value?.toLongOrNull()
-                    var failed by remember(item, primary) { mutableStateOf(primary == null) }
-                    var backup by remember(item, primary) { mutableStateOf<String?>(null) }
-                    LaunchedEffect(item, primary, failed) {
-                        if (failed && tmdb != null && item !is org.jellyfin.androidtv.ui.home.HomePreviewItem) {
-                            backup = try { StarrDiscover.poster(context.applicationContext, tmdb) }
-                            catch (e: CancellationException) { throw e }
-                            catch (_: Exception) { null }
-                        }
-                    }
-                    val url = if (failed) backup else primary
-                    var backupFailed by remember(url) { mutableStateOf(false) }
-                    if (url == null || backupFailed) {
-                        Text(title.orEmpty(), modifier = Modifier.align(Alignment.Center).padding(10.dp),
-                            textAlign = TextAlign.Center, maxLines = 5, overflow = TextOverflow.Ellipsis)
-                    } else key(url) { // A recycled card must never show the previous film's poster
-                        coil3.compose.AsyncImage(
-                            model = url, imageLoader = koinInject<coil3.ImageLoader>(),
-                            contentDescription = title, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            onError = { if (!failed) failed = true else backupFailed = true },
-                            modifier = Modifier.fillMaxSize())
-                    }
-                } else if (image != null) {
+				if (image != null) {
 					val api = koinInject<ApiClient>()
 					AsyncImage(
 						url = image.getUrl(
@@ -422,10 +427,9 @@ private fun CardViewHolderContent(
 							.align(Alignment.Center)
 					)
 				}
-                }
 			},
 			overlay = {
-				val showInfo = !reveal && !usePreview && item.showCardInfoOverlay
+				val showInfo = !usePreview && item.showCardInfoOverlay
 				item.baseItem?.let { baseItem ->
 					ItemCardBaseItemOverlay(
 						item = baseItem,
@@ -456,31 +460,9 @@ private fun CardViewHolderContent(
 						}
 					)
                 }
-                if (reveal && (focused || progress > 0f)) {
-                    item.baseItem?.let { baseItem ->
-                        Column(
-                            modifier = Modifier.align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .heightIn(max = size.height * 0.78f)
-                                .onSizeChanged { panelHeight = it.height }
-                                .graphicsLayer {
-                                    translationY = panelHeight * (1f - progress)
-                                    alpha = if (panelHeight == 0) 0f else 1f
-                                }
-                                .background(Color(0xFF202127))
-                                .padding(horizontal = 6.dp, vertical = 5.dp)
-                        ) {
-                            Text(title.orEmpty(), color = Color.White, fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            BaseItemInfoRow(baseItem, baseItem.mediaSources?.firstOrNull(),
-                                includeRuntime = true, compact = true)
-                        }
-                    }
-                }
 			},
 			modifier = Modifier
 				.size(size)
-                .then(if (focused) Modifier.shadow(6.dp, JellyfinTheme.shapes.medium, clip = false) else Modifier)
 		)
 	}
 
@@ -492,6 +474,7 @@ private fun CardViewHolderContent(
 
 		ItemPreview(
 			card = { card() },
+			modifier = Modifier.posterHighlight(highlight),
 			title = title?.let { text ->
 				{
 					Text(
@@ -516,6 +499,6 @@ private fun CardViewHolderContent(
 			},
 		)
 	} else {
-		card()
+		Box(modifier = Modifier.posterHighlight(highlight)) { card() }
 	}
 }

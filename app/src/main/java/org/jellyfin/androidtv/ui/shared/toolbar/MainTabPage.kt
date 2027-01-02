@@ -96,7 +96,12 @@ internal fun libraryTabTitle(name: String?, type: CollectionType?): String =
 internal val LocalMainTabState = staticCompositionLocalOf<MainTabState?> { null }
 
 @Composable
-fun MainTabPage(active: MainToolbarActiveButton, content: @Composable ColumnScope.() -> Unit) {
+fun MainTabPage(
+    active: MainToolbarActiveButton,
+    /** Buttons of this page, shown in the toolbar before the settings button. */
+    actions: @Composable () -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val context = LocalContext.current
     val handheld = context.isHandheldDevice()
     val navigation = koinInject<NavigationRepository>()
@@ -116,7 +121,7 @@ fun MainTabPage(active: MainToolbarActiveButton, content: @Composable ColumnScop
     }
     CompositionLocalProvider(LocalMainTabState provides state) {
         Column(Modifier.fillMaxSize()) {
-            MainToolbar(active)
+            MainToolbar(active, actions)
             val modifier = if (handheld) Modifier else Modifier
                 .focusProperties {
                     onExit = {

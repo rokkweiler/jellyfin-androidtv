@@ -5,7 +5,8 @@ import org.jellyfin.playback.core.queue.QueueEntry
 import org.jellyfin.sdk.model.api.BaseItemDto
 
 sealed interface DreamContent {
-	data object Logo : DreamContent
+	/** Nothing to show (yet). */
+	data object Empty : DreamContent
 	data class LibraryShowcase(val item: BaseItemDto, val backdrop: Bitmap, val logo: Bitmap?) : DreamContent
 	data class NowPlaying(val entry: QueueEntry, val item: BaseItemDto) : DreamContent
 }
