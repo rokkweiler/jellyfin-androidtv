@@ -1,6 +1,7 @@
 package org.jellyfin.androidtv.ui.poster
 
 import android.content.Context
+import android.view.View
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusGroup
@@ -20,6 +21,7 @@ import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -38,6 +40,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -148,9 +151,25 @@ fun <T : Any> PosterGrid(
 	var hasFocus by remember { mutableStateOf(false) }
 	val currentItems by rememberUpdatedState(items)
 
+	// The same view can be shown again when returning to a page. Compose doesn't pick up animations of what was on screen before, so
+	// count how often it's shown to start with a new grid.
+	val view = LocalView.current
+	var timesShown by remember { mutableIntStateOf(0) }
+	DisposableEffect(view) {
+		val listener = object : View.OnAttachStateChangeListener {
+			override fun onViewAttachedToWindow(v: View) {
+				timesShown++
+			}
+
+			override fun onViewDetachedFromWindow(v: View) = Unit
+		}
+		view.addOnAttachStateChangeListener(listener)
+		onDispose { view.removeOnAttachStateChangeListener(listener) }
+	}
+
 	// Take focus whenever the page is opened
-	remember(state) { state.wantsFocus = true; state }
-	LaunchedEffect(state, state.focusRequest, items.isNotEmpty()) {
+	remember(state, timesShown) { state.apply { wantsFocus = true } }
+	LaunchedEffect(state, state.focusRequest, items.isNotEmpty(), timesShown) {
 		if (handheld || !state.wantsFocus || currentItems.isEmpty()) return@LaunchedEffect
 		state.selected = state.selected.coerceIn(currentItems.indices)
 		if (state.grid.layoutInfo.visibleItemsInfo.none { it.index == state.selected }) state.grid.scrollToItem(state.selected)
@@ -164,7 +183,7 @@ fun <T : Any> PosterGrid(
 		}
 	}
 
-	BoxWithConstraints(
+	androidx.compose.runtime.key(timesShown) { BoxWithConstraints(
 		modifier = modifier
 			.fillMaxSize()
 			.onFocusChanged { hasFocus = it.hasFocus }
@@ -235,5 +254,5 @@ fun <T : Any> PosterGrid(
 				modifier = Modifier.fillMaxSize(),
 			) { items(count = items.size, key = itemKey, itemContent = tile) }
 		}
-	}
+	} }
 }
