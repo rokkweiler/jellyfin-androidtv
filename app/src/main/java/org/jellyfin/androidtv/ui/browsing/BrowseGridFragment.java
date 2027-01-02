@@ -281,6 +281,8 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
             rows.topMargin = 0;
         }
         binding.rowsFragment.setLayoutParams(rows);
+        // The poster page clips itself, and lets the top row be drawn over the tabs
+        if (sharedToolbar() && !handheld) return;
         // Outer viewport is a hard clip boundary. The inner Leanback grid may
         // draw into its padding for focus scaling, but never beyond this frame.
         binding.getRoot().setClipChildren(true);
