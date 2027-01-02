@@ -46,6 +46,10 @@ fun InfoRowItem(
     val compact = LocalCompactInfoRow.current
 
 	val modifier = when {
+		compact && backgroundColor.alpha > 0f -> Modifier
+			.background(backgroundColor, RoundedCornerShape(50))
+			.padding(horizontal = 3.dp)
+
 		backgroundColor.alpha > 0f -> Modifier
 			.background(backgroundColor, if (pill) RoundedCornerShape(50) else RoundedCornerShape(3.dp))
 			.padding(horizontal = if (pill) 7.dp else 5.dp)
@@ -56,20 +60,20 @@ fun InfoRowItem(
 	ProvideTextStyle(
 		value = TextStyle(
 			color = foregroundColor,
-			fontSize = if (compact) 11.sp else if (backgroundColor.alpha > 0f) 10.sp else 16.sp,
+			fontSize = if (compact) 8.5.sp else if (backgroundColor.alpha > 0f) 10.sp else 16.sp,
 			fontWeight = if (compact) FontWeight.Normal else if (backgroundColor.alpha > 0f) FontWeight.W600 else FontWeight.W500,
 		)
 	) {
 		Row(
-			horizontalArrangement = Arrangement.spacedBy(3.dp),
+			horizontalArrangement = Arrangement.spacedBy(if (compact) 1.5.dp else 3.dp),
 			verticalAlignment = Alignment.CenterVertically,
-			modifier = if (compact) modifier.heightIn(min = 14.dp) else if (LocalContext.current.isHandheldDevice()) modifier.heightIn(min = 20.dp) else modifier.fillMaxHeight(),
+			modifier = if (compact) modifier.heightIn(min = 12.dp) else if (LocalContext.current.isHandheldDevice()) modifier.heightIn(min = 20.dp) else modifier.fillMaxHeight(),
 		) {
 			if (icon != null) {
 				Icon(
 					imageVector = icon,
 					contentDescription = contentDescription,
-					modifier = Modifier.size(if (compact) 12.dp else if (backgroundColor.alpha > 0f) 16.dp else 18.dp),
+					modifier = Modifier.size(if (compact) 7.5.dp else if (backgroundColor.alpha > 0f) 16.dp else 18.dp),
 					tint = iconTint ?: LocalTextStyle.current.color,
 				)
 			}

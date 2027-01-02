@@ -30,6 +30,9 @@ class StarrFilm(val json: String) {
     val offer = data.optString("recommendationOffer").takeUnless { it == "null" }.orEmpty()
     val posterUrl = data.optString("poster").takeIf { it.matches(Regex("/[A-Za-z0-9_.-]+")) }
         ?.let { "https://image.tmdb.org/t/p/w500" + it }
+    /** Not sent by Starr yet, the poster is used until it is. */
+    val backdropUrl = data.optString("backdrop").takeIf { it.matches(Regex("/[A-Za-z0-9_.-]+")) }
+        ?.let { "https://image.tmdb.org/t/p/w1280" + it }
     /** Smaller version for poster cards, large enough for the biggest card on a 1080p interface. */
     val cardPosterUrl = posterUrl?.replace("/t/p/w500/", "/t/p/w342/")
     val genres = data.optJSONArray("genres").strings()

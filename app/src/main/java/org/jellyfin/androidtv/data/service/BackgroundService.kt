@@ -99,6 +99,25 @@ class BackgroundService(
 		loadBackgrounds(setOf(splashscreenUrl))
 	}
 
+	private var detailsOwner: Any? = null
+
+	/** Film pages always have a blurred background, also when backgrounds are turned off elsewhere. */
+	fun setDetailsBackground(owner: Any, item: BaseItemDto?, fallbackUrl: String?) {
+		val urls = item?.let { it.itemBackdropImages + it.parentBackdropImages }.orEmpty().take(1).map { it.getUrl(api) }
+			.ifEmpty { listOfNotNull(fallbackUrl) }
+		if (urls.isEmpty()) return clearBackgrounds()
+		detailsOwner = owner
+		_blurBackground.value = true
+		loadBackgrounds(urls.toSet())
+	}
+
+	/** Call when the film page is closed, does nothing when another one has been opened already. */
+	fun clearDetailsBackground(owner: Any) {
+		if (detailsOwner !== owner) return
+		detailsOwner = null
+		if (userPreferences[UserPreferences.backdropBehavior] == BackdropBehavior.DISABLED) clearBackgrounds()
+	}
+
 	fun setStarrBackground(url: String?) {
         val behavior = userPreferences[UserPreferences.backdropBehavior]
         if (url == null || behavior == BackdropBehavior.DISABLED) return clearBackgrounds()

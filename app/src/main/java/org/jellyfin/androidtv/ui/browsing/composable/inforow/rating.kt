@@ -14,11 +14,13 @@ import org.jellyfin.androidtv.ui.base.Text
  * @param communityRating Between 0f and 1f.
  */
 @Composable
-fun InfoRowCommunityRating(communityRating: Float) {
+fun InfoRowCommunityRating(communityRating: Float, pill: Boolean = false) {
 	InfoRowItem(
 		icon = ImageVector.vectorResource(R.drawable.ic_star),
 		iconTint = Color(0xFFEECE55),
 		contentDescription = stringResource(R.string.lbl_community_rating),
+		colors = if (pill) InfoRowColors.Community else InfoRowColors.Transparent,
+		pill = pill,
 	) {
 		Text(String.format("%.1f", communityRating * 5f))
 	}
@@ -32,7 +34,7 @@ private const val CRITIC_RATING_FRESH = 0.6f
  * @param criticRating Between 0f and 1f.
  */
 @Composable
-fun InfoRowCriticRating(criticRating: Float) {
+fun InfoRowCriticRating(criticRating: Float, pill: Boolean = false) {
 	InfoRowItem(
 		icon = when {
 			criticRating >= CRITIC_RATING_FRESH -> ImageVector.vectorResource(R.drawable.ic_rt_fresh)
@@ -40,6 +42,8 @@ fun InfoRowCriticRating(criticRating: Float) {
 		},
 		iconTint = Color.Unspecified,
 		contentDescription = stringResource(R.string.lbl_critic_rating),
+		colors = if (!pill) InfoRowColors.Transparent else if (criticRating >= CRITIC_RATING_FRESH) InfoRowColors.Fresh else InfoRowColors.Rotten,
+		pill = pill,
 	) {
 		Text(String.format("%.1f", criticRating * 5f))
 	}

@@ -39,6 +39,9 @@ interface NavigationRepository {
 	 */
 	val canGoBack: Boolean
 
+	/** The pages below the current one, the last is where [goBack] leads. */
+	val previousDestinations: List<Destination.Fragment>
+
 	/**
 	 * Go back to the previous fragment. The back stack does not consider other destination types.
 	 *
@@ -81,6 +84,10 @@ class NavigationRepositoryImpl(
 
 	override val canGoBack: Boolean get() = fragmentHistory.isNotEmpty()
 
+	// The page shown after a reset is not part of the history
+	private var firstDestination = defaultDestination
+	override val previousDestinations get() = listOf(firstDestination) + fragmentHistory.dropLast(1)
+
 	override fun goBack(): Boolean {
 		if (fragmentHistory.empty()) return false
 
@@ -93,6 +100,7 @@ class NavigationRepositoryImpl(
 	override fun reset(destination: Destination.Fragment?, clearHistory: Boolean) {
 		fragmentHistory.clear()
 		val actualDestination = destination ?: defaultDestination
+		firstDestination = actualDestination
 		_currentAction.tryEmit(NavigationAction.NavigateFragment(actualDestination, true, false, clearHistory))
 		Timber.i("Navigating to $actualDestination (via reset, clearHistory=$clearHistory)")
 	}

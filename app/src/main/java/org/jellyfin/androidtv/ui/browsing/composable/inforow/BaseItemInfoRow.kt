@@ -3,6 +3,7 @@ package org.jellyfin.androidtv.ui.browsing.composable.inforow
 import android.content.Context
 import android.util.AttributeSet
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -23,6 +24,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.platform.LocalContext
@@ -33,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.preference.UserPreferences
+import org.jellyfin.androidtv.ui.base.LocalTextStyle
 import org.jellyfin.androidtv.ui.base.Text
 import org.jellyfin.androidtv.ui.composable.getResolutionName
 import org.jellyfin.androidtv.util.sdk.getProgramSubText
@@ -129,6 +139,21 @@ fun InfoRowSeriesStatus(
 	}
 }
 
+/** Hours and minutes with the units smaller and fainter than the numbers. */
+private fun formatRuntime(runTime: Duration, unitColor: Color) = buildAnnotatedString {
+	val total = kotlin.math.ceil(runTime.inWholeMilliseconds.coerceAtLeast(0L) / 60000.0).toInt()
+	fun part(value: Int, unit: String) {
+		append(value.toString())
+		// Relative to the size of the text around it
+		withStyle(SpanStyle(color = unitColor, fontSize = 0.8.em, fontWeight = FontWeight.Normal)) { append(unit) }
+	}
+	if (total >= 60) {
+		part(total / 60, "h")
+		append(" ")
+	}
+	part(total % 60, "m")
+}
+
 @Composable
 fun BaseItemInfoRowRuntime(
 	runTime: Duration,
@@ -137,13 +162,10 @@ fun BaseItemInfoRowRuntime(
 	InfoRowItem(
 		icon = ImageVector.vectorResource(id = R.drawable.ic_time),
 		contentDescription = null,
-		colors = if (pill) InfoRowColors.Default else InfoRowColors.Transparent,
+		colors = if (!pill) InfoRowColors.Transparent else if (LocalCompactInfoRow.current) InfoRowColors.Neutral else InfoRowColors.Default,
 		pill = pill,
 	) {
-		val minutes = kotlin.math.ceil(runTime.inWholeMilliseconds.coerceAtLeast(0L) / 60000.0).toInt()
-		val hours = minutes / 60
-		Text(if (hours > 0) stringResource(R.string.runtime_hours_minutes, hours, minutes % 60)
-			else stringResource(R.string.runtime_minutes, minutes))
+		Text(formatRuntime(runTime, LocalTextStyle.current.color.copy(alpha = 0.6f)))
 	}
 }
 
@@ -224,29 +246,39 @@ fun BaseItemInfoRow(
 		catch (e: CancellationException) { throw e }
 		catch (_: Exception) { /* An unavailable optional integration must not break browsing. */ }
 	}
-	val content: @Composable () -> Unit = {
+	val ratingPills = detailPills || compact
+	val ratings: @Composable () -> Unit = {
 		(item.providerIds?.get("StarrDiscoverPrediction")?.toDoubleOrNull() ?: starr?.predicted)?.let { score ->
 			InfoRowItem(
 				icon = ImageVector.vectorResource(R.drawable.ic_starr_sparkles),
 				iconTint = Color(0xFFB39DFF),
 				contentDescription = "Starr predicted rating",
-				colors = if (detailPills) Color(0xFF362B57) to Color.White else InfoRowColors.Transparent,
-				pill = detailPills,
+				colors = if (ratingPills) InfoRowColors.Starr else InfoRowColors.Transparent,
+				pill = ratingPills,
 			) { Text(String.format(Locale.US, "%.1f", score)) }
 		}
 		if (!isDiscover) {
-			item.communityRating?.let { InfoRowCommunityRating(it / 10f) }
-			item.criticRating?.let { InfoRowCriticRating(it / 100f) }
+			item.communityRating?.let { InfoRowCommunityRating(it / 10f, ratingPills) }
+			item.criticRating?.let { InfoRowCriticRating(it / 100f, ratingPills) }
 			starr?.personal?.let { score ->
-				InfoRowItem(contentDescription = "Your Starr rating") { Text(String.format(Locale.US, "You %.1f", score)) }
+				InfoRowItem(
+					icon = if (ratingPills) ImageVector.vectorResource(R.drawable.ic_user) else null,
+					iconTint = Color(0xFF8CC8FF),
+					contentDescription = "Your Starr rating",
+					colors = if (ratingPills) InfoRowColors.Personal else InfoRowColors.Transparent,
+					pill = ratingPills,
+				) { Text(String.format(Locale.US, if (ratingPills) "%.1f" else "You %.1f", score)) }
 			}
 		}
+	}
+	val content: @Composable () -> Unit = {
+		if (!compact) ratings()
 
 		when (item.type) {
 			BaseItemKind.EPISODE -> {
 				InfoRowSeasonEpisode(item)
 				InfoRowDate(item, detailPills)
-				if (includeRuntime) item.runTimeTicks?.ticks?.let { BaseItemInfoRowRuntime(it, detailPills) }
+				if (includeRuntime) item.runTimeTicks?.ticks?.let { BaseItemInfoRowRuntime(it, detailPills || compact) }
 				mediaSource?.let { InfoRowMediaDetails(it) }
 			}
 
@@ -269,7 +301,7 @@ fun BaseItemInfoRow(
 
 			BaseItemKind.SERIES -> {
 				InfoRowDate(item, detailPills)
-				if (includeRuntime) item.runTimeTicks?.ticks?.let { BaseItemInfoRowRuntime(it, detailPills) }
+				if (includeRuntime) item.runTimeTicks?.ticks?.let { BaseItemInfoRowRuntime(it, detailPills || compact) }
 				InfoRowSeriesStatus(item)
 				mediaSource?.let { InfoRowMediaDetails(it) }
 			}
@@ -307,7 +339,7 @@ fun BaseItemInfoRow(
 					}
 				}
 
-				if (includeRuntime) item.runTimeTicks?.ticks?.let { BaseItemInfoRowRuntime(it, detailPills) }
+				if (includeRuntime) item.runTimeTicks?.ticks?.let { BaseItemInfoRowRuntime(it, detailPills || compact) }
 				mediaSource?.let { InfoRowMediaDetails(it) }
 			}
 
@@ -352,16 +384,18 @@ fun BaseItemInfoRow(
 
 			else -> {
 				InfoRowDate(item, detailPills)
-				if (includeRuntime) item.runTimeTicks?.ticks?.let { BaseItemInfoRowRuntime(it, detailPills) }
+				if (includeRuntime) item.runTimeTicks?.ticks?.let { BaseItemInfoRowRuntime(it, detailPills || compact) }
 				mediaSource?.let { InfoRowMediaDetails(it) }
 			}
 		}
 	}
 	if (compact) {
         CompositionLocalProvider(LocalCompactInfoRow provides true) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalArrangement = Arrangement.spacedBy(1.dp),
-                itemVerticalAlignment = Alignment.CenterVertically) { content() }
+            // Posters are narrow: one line of ratings, one line of everything else
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                SingleLineRow { ratings() }
+                SingleLineRow { content() }
+            }
         }
     } else if (LocalContext.current.isHandheldDevice()) {
 		FlowRow(
@@ -371,6 +405,27 @@ fun BaseItemInfoRow(
 		) { content() }
 	} else {
 		Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { content() }
+	}
+}
+
+/** Keeps its content on a single line, making it smaller when there is not enough room. */
+@Composable
+private fun SingleLineRow(content: @Composable () -> Unit) = Layout(content = content) { measurables, constraints ->
+	val gap = 3.dp.toPx()
+	val placeables = measurables.map { it.measure(Constraints()) }
+	val width = placeables.sumOf { it.width } + gap * (placeables.size - 1).coerceAtLeast(0)
+	val height = placeables.maxOfOrNull { it.height } ?: 0
+	val scale = if (width > constraints.maxWidth) constraints.maxWidth / width else 1f
+	layout((width * scale).toInt(), (height * scale).toInt()) {
+		var x = 0f
+		for (placeable in placeables) {
+			placeable.placeWithLayer((x * scale).toInt(), ((height - placeable.height) / 2f * scale).toInt()) {
+				scaleX = scale
+				scaleY = scale
+				transformOrigin = TransformOrigin(0f, 0f)
+			}
+			x += placeable.width + gap
+		}
 	}
 }
 

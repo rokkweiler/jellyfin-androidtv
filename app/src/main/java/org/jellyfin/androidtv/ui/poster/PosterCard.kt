@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -28,12 +29,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,9 +69,16 @@ object PosterStyle {
 	const val DIM = 0.10f
 
 	/** Time a poster needs to be selected before it enlarges, so posters passed while scrolling fast don't animate. */
-	const val HIGHLIGHT_DELAY_MS = 120L
-	const val HIGHLIGHT_IN_MS = 180
-	const val HIGHLIGHT_OUT_MS = 110
+	const val HIGHLIGHT_DELAY_MS = 100L
+	const val HIGHLIGHT_IN_MS = 130
+	const val HIGHLIGHT_OUT_MS = 90
+
+	/** The panel moves this much faster than the poster enlarges. */
+	const val PANEL_SPEED = 1.7f
+
+	/** Shown from the moment a poster is selected until it enlarges. The dark line separates it from light posters. */
+	val BorderWidth = 3.dp
+	val BorderSeparator = 1.dp
 
 	/** Standard shadow, just around the poster. */
 	val ShadowBlur = 7.dp
@@ -76,10 +90,10 @@ object PosterStyle {
 	const val GLOW_ALPHA = 0.7f
 
 	val PanelColor = Color(0xFF202127)
-	val PanelPaddingHorizontal = 10.dp
-	val PanelPaddingVertical = 9.dp
+	val PanelPaddingHorizontal = 7.dp
+	val PanelPaddingVertical = 7.dp
 	const val PANEL_MAX_HEIGHT = 0.78f
-	val TitleSize = 13.sp
+	val TitleSize = 11.5.sp
 }
 
 @Composable
@@ -136,12 +150,20 @@ fun PosterCard(
 	val highlight = rememberPosterHighlight(focused)
 	val showDetails by remember(highlight) { derivedStateOf { highlight.value > 0f } }
 	val shape = JellyfinTheme.shapes.medium
+	var panelHeight by remember { mutableIntStateOf(0) }
 
 	Column(modifier = modifier.width(size.width).posterHighlight(highlight)) {
-		Box(modifier = Modifier.size(size).drawBehind { drawPosterShadows(highlight.value) }) {
+		Box(modifier = Modifier.size(size).drawBehind { drawPosterShadows(highlight.value) }.posterBorder(focused, highlight)) {
 			Box(modifier = Modifier.fillMaxSize().clip(shape).background(JellyfinTheme.colorScheme.surface)) {
-				image()
-				if (!focused) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = PosterStyle.DIM)))
+				Box(
+					modifier = Modifier.fillMaxSize().drawWithContent {
+						// Leave out what's behind the panel, or light posters shine through at its rounded corners
+						val covered = if (details != null && showDetails) (panelHeight * panelProgress(highlight.value) - 1f).coerceAtLeast(0f) else 0f
+						clipRect(bottom = this.size.height - covered) { this@drawWithContent.drawContent() }
+						drawRect(Color.Black, alpha = PosterStyle.DIM * (1f - highlight.value))
+					},
+					content = image,
+				)
 				overlay?.invoke(this)
 
 				if (details != null && showDetails) Column(
@@ -150,7 +172,8 @@ fun PosterCard(
 						.align(Alignment.BottomCenter)
 						.fillMaxWidth()
 						.heightIn(max = size.height * detailsMaxHeight)
-						.graphicsLayer { translationY = this.size.height * (1f - highlight.value) }
+						.onSizeChanged { panelHeight = it.height }
+						.graphicsLayer { translationY = this.size.height * (1f - panelProgress(highlight.value)) }
 						.background(PosterStyle.PanelColor)
 						.padding(horizontal = PosterStyle.PanelPaddingHorizontal, vertical = PosterStyle.PanelPaddingVertical),
 					content = details,
@@ -158,6 +181,29 @@ fun PosterCard(
 			}
 		}
 		footer?.invoke()
+	}
+}
+
+private fun panelProgress(highlight: Float) = (highlight * PosterStyle.PANEL_SPEED).coerceAtMost(1f)
+
+@Composable
+fun Modifier.posterBorder(focused: Boolean, highlight: State<Float>): Modifier {
+	if (!focused) return this
+	val corner = JellyfinTheme.shapes.medium.topStart
+	return drawBehind {
+		// Gone by the time the poster is halfway enlarged
+		val alpha = (1f - highlight.value * 2f).coerceAtLeast(0f)
+		if (alpha <= 0f) return@drawBehind
+		val radius = corner.toPx(size, this)
+		fun outline(color: Color, width: Float) = drawRoundRect(
+			color = color,
+			topLeft = Offset(-width, -width),
+			size = Size(size.width + width * 2, size.height + width * 2),
+			cornerRadius = CornerRadius(radius + width),
+			alpha = alpha,
+		)
+		outline(Color.White, (PosterStyle.BorderSeparator + PosterStyle.BorderWidth).toPx())
+		outline(Color.Black, PosterStyle.BorderSeparator.toPx())
 	}
 }
 
