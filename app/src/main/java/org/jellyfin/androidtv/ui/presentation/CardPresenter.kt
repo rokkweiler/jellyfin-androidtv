@@ -322,15 +322,15 @@ private fun BaseRowItem.getDisplayConfig(imageType: ImageType, uniformAspect: Bo
  * waits while scrolling fast, and have shadows that fall over the cards around them.
  */
 private class CardView(context: Context) : AbstractComposeView(context) {
-	private var content by mutableStateOf<(@Composable () -> Unit)?>(null)
+	private var cardContent by mutableStateOf<(@Composable () -> Unit)?>(null)
 
 	fun setContent(value: @Composable () -> Unit) {
-		content = value
+		cardContent = value
 	}
 
 	@Composable
 	override fun Content() {
-		content?.invoke()
+		cardContent?.invoke()
 	}
 
 	override fun setScaleX(scaleX: Float) = Unit
