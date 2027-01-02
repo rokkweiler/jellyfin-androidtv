@@ -156,11 +156,9 @@ fun <T : Any> PosterGrid(
 	val view = LocalView.current
 	var timesShown by remember { mutableIntStateOf(0) }
 	DisposableEffect(view) {
-		android.util.Log.e("PGDBG", "new composition attached=${view.isAttachedToWindow}")
 		val listener = object : View.OnAttachStateChangeListener {
 			override fun onViewAttachedToWindow(v: View) {
 				timesShown++
-				android.util.Log.e("PGDBG", "shown again $timesShown")
 			}
 
 			override fun onViewDetachedFromWindow(v: View) = Unit

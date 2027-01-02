@@ -67,6 +67,8 @@ sealed interface MainToolbarActiveButton {
 fun MainToolbar(
 	activeButton: MainToolbarActiveButton = MainToolbarActiveButton.None,
 	actions: @Composable () -> Unit = {},
+	start: @Composable () -> Unit = {},
+	onOpen: ((MainToolbarActiveButton) -> Unit)? = null,
 ) {
 	val userRepository = koinInject<UserRepository>()
 	val api = koinInject<ApiClient>()
@@ -79,6 +81,8 @@ fun MainToolbar(
 		userImage = userImage,
 		activeButton = activeButton,
 		actions = actions,
+		start = start,
+		onOpen = onOpen,
 	)
 }
 
@@ -87,6 +91,8 @@ private fun MainToolbar(
 	userImage: String? = null,
 	activeButton: MainToolbarActiveButton,
 	actions: @Composable () -> Unit,
+	start: @Composable () -> Unit,
+	onOpen: ((MainToolbarActiveButton) -> Unit)?,
 ) {
 	val focusRequester = remember { FocusRequester() }
     val tabState = LocalMainTabState.current
@@ -112,7 +118,7 @@ private fun MainToolbar(
 		modifier = Modifier
 			.focusRestorer(focusRequester)
 			.focusGroup(),
-		start = {},
+		start = start,
         balanced = false,
         center = {
             val libraries = if (tabState == null) rememberLibraryTabs() else emptyList()
@@ -131,12 +137,14 @@ private fun MainToolbar(
             }
             ToolbarButtons(modifier = Modifier.horizontalScroll(rememberScrollState()).focusRequester(focusRequester), spacing = if (handheld) 3.dp else 4.dp) {
                 tabs.forEach { (tab, title, icon) ->
-                    val active = tab == activeButton
+                    val active = tab == activeButton || (tab is MainToolbarActiveButton.Library &&
+                        activeButton is MainToolbarActiveButton.Library && tab.id == activeButton.id)
                     val modifier = if (active && tabState != null)
                         Modifier.focusRequester(tabState.activeRequester).onFocusChanged { tabState.activeFocused = it.isFocused }
                     else Modifier
                     val click: () -> Unit = {
-                        if (!active) {
+                        if (onOpen != null) onOpen(tab)
+                        else if (!active) {
                             if (tabState != null) tabState.open(tab)
                             else navigationRepository.navigate(tab.destination(), replace = true)
                         }

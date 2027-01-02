@@ -51,9 +51,11 @@ internal class MainTabState(val active: MainToolbarActiveButton, private val nav
 
 // A tab change replaces the fragment. Keep the last good catalog for this
 // server/user so the next fragment can render every library immediately.
-private object LibraryTabCatalog {
+internal object LibraryTabCatalog {
     private var profile: String? = null
     private var tabs: List<MainToolbarActiveButton.Library> = emptyList()
+
+    fun titleOf(id: String?): String? = tabs.firstOrNull { it.id == id }?.title
 
     fun read(key: String?): List<MainToolbarActiveButton.Library> {
         if (profile != key || key == null) { profile = key; tabs = emptyList() }

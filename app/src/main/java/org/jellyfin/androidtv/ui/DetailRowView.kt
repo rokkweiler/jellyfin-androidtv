@@ -12,6 +12,9 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.constraintlayout.widget.ConstraintLayout
+import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
 import org.jellyfin.androidtv.util.isHandheldDevice
 import org.jellyfin.androidtv.databinding.ViewRowDetailsBinding
 
@@ -66,6 +69,42 @@ class DetailRowView @JvmOverloads constructor(
 		updateHandheldLayout()
 	}
 
+
+	/** Film pages: everything directly below each other at the top, without the column with facts on the left. */
+	fun showFilmLayout() {
+		if (context.isHandheldDevice()) return
+
+		fun View.below(anchor: View?, margin: Int) = updateLayoutParams<ConstraintLayout.LayoutParams> {
+			bottomToTop = ConstraintLayout.LayoutParams.UNSET
+			if (anchor == null) topToTop = ConstraintLayout.LayoutParams.PARENT_ID
+			else topToBottom = anchor.id
+			topMargin = dp(margin)
+		}
+		binding.fdTitle.below(null, 14)
+		binding.fdMainInfoRow.below(binding.fdTitle, 6)
+		binding.fdGenreRow.below(binding.fdMainInfoRow, 8)
+		binding.fdSummaryText.below(binding.fdGenreRow, 6)
+		binding.fdButtonRow.below(binding.fdSummaryText, 16)
+		listOf(binding.infoTitle1, binding.infoValue1, binding.infoTitle2, binding.infoValue2, binding.infoTitle3, binding.infoValue3)
+			.forEach { it.isVisible = false }
+
+		val imageFrame = binding.mainImage.parent as View
+		imageFrame.updateLayoutParams<ConstraintLayout.LayoutParams> {
+			topToTop = ConstraintLayout.LayoutParams.PARENT_ID
+			bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
+			topMargin = dp(14)
+		}
+		binding.mainImage.maxHeight = dp(FILM_HEIGHT)
+		(imageFrame.parent as ConstraintLayout).apply {
+			minHeight = dp(FILM_HEIGHT)
+			setPadding(0, 0, 0, dp(12))
+		}
+		binding.fdButtonRow.showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
+	}
+
+	private companion object {
+		private const val FILM_HEIGHT = 200
+	}
 
 	private fun dp(value: Int) = (value * resources.displayMetrics.density + .5f).toInt()
 

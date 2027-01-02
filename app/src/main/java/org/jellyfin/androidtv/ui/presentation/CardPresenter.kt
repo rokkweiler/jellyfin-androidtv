@@ -7,6 +7,7 @@ import androidx.leanback.widget.BaseGridView
 import androidx.leanback.widget.VerticalGridView
 import org.jellyfin.androidtv.ui.poster.ItemPosterCard
 import org.jellyfin.androidtv.ui.poster.isPoster
+import org.jellyfin.androidtv.ui.poster.posterBorder
 import org.jellyfin.androidtv.ui.poster.posterHighlight
 import org.jellyfin.androidtv.ui.poster.rememberPosterHighlight
 import android.view.ViewGroup
@@ -463,6 +464,7 @@ private fun CardViewHolderContent(
 			},
 			modifier = Modifier
 				.size(size)
+				.posterBorder(focused, highlight)
 		)
 	}
 

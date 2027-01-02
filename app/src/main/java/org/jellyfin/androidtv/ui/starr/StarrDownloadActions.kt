@@ -6,6 +6,7 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.integration.starr.StarrDiscover
 import org.jellyfin.androidtv.integration.starr.StarrFilm
 import org.jellyfin.androidtv.ui.TextUnderButton
@@ -39,8 +40,12 @@ fun showStarrDownloadDialog(fragment: Fragment, film: StarrFilm, button: TextUnd
     menu.show()
 }
 
-/** A real Jellyfin item is opened only when its provider ID matches. */
-fun openStarrLibraryFilm(fragment: Fragment, film: StarrFilm) {
+/**
+ * Look for the film in the Jellyfin library, so its page has the same buttons as when it's opened from there. Only matches on the
+ * provider ID.
+ */
+fun findStarrLibraryFilm(fragment: Fragment, film: StarrFilm, onFound: java.util.function.Consumer<java.util.UUID>) {
+    if (!film.inLibrary) return
     fragment.viewLifecycleOwner.lifecycleScope.launch {
         try {
             val api = org.koin.core.context.GlobalContext.get().get<org.jellyfin.sdk.api.client.ApiClient>()
@@ -51,20 +56,17 @@ fun openStarrLibraryFilm(fragment: Fragment, film: StarrFilm) {
                     fields = setOf(org.jellyfin.sdk.model.api.ItemFields.PROVIDER_IDS)
                 )).content
             }
-            val match = result.items.firstOrNull { item ->
+            result.items.firstOrNull { item ->
                 item.providerIds?.entries?.any { it.key.equals("Tmdb", true) && it.value == film.id.toString() } == true
-            }
-            if (match != null) org.koin.core.context.GlobalContext.get().get<org.jellyfin.androidtv.ui.navigation.NavigationRepository>()
-                .navigate(org.jellyfin.androidtv.ui.navigation.Destinations.itemDetails(match.id))
-            else Toast.makeText(fragment.requireContext(), "Not yet available in Jellyfin.", Toast.LENGTH_LONG).show()
+            }?.let { onFound.accept(it.id) }
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { fragment.context?.let { Toast.makeText(it, "Could not check Jellyfin.", Toast.LENGTH_LONG).show() } }
+        catch (_: Exception) { /* Keep the page with Starr's information. */ }
     }
 }
 
-
 private fun bindViewDownloads(fragment: Fragment, film: StarrFilm, button: TextUnderButton, hash: String? = film.downloadHash) {
     button.setLabel("View in downloads")
+    button.setIcon(R.drawable.ic_guide)
     button.setOnClickListener {
         org.koin.core.context.GlobalContext.get().get<org.jellyfin.androidtv.ui.navigation.NavigationRepository>()
             .navigate(org.jellyfin.androidtv.ui.navigation.Destinations.starrDownloads(film.id, hash))

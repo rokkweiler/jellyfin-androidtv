@@ -81,7 +81,7 @@ fun ItemPosterCard(
 		overlay = { if (baseItem != null) ItemCardBaseItemOverlay(item = baseItem) },
 		details = {
 			PosterTitle(title)
-			if (!subtitle.isNullOrBlank()) Text(subtitle, color = Color.White, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+			if (!subtitle.isNullOrBlank()) Text(subtitle, color = Color.White, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 			if (baseItem != null) BaseItemInfoRow(baseItem, baseItem.mediaSources?.firstOrNull(), includeRuntime = true, compact = true)
 		},
 	) {
