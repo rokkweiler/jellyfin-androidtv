@@ -49,32 +49,29 @@ if any('id/password' in n.get('resource-id','') for n in nodes()): tap('id/confi
 time.sleep(12); show('home'); crashed('login')
 def home():
     clear(); adb(f'am force-stop {P}'); adb(f'monkey -p {P} -c android.intent.category.LEANBACK_LAUNCHER 1'); time.sleep(16)
-for idx in range(5):
+def foc(): return [(n.get('resource-id','').split('/')[-1],n.get('class','').split('.')[-1],n.get('text'),n['bounds']) for n in nodes() if n.get('focused')=='true']
+def run(tag,keys,gap=1.2):
+    for n,k in enumerate(keys):
+        key(k,gap=gap)
+        if crashed(f'{tag} key#{n} {k}'): print('RESULT',tag,'CRASH'); return
+    print('RESULT',tag,'ok',foc())
+def guard(): print('GUARD',sh('adb logcat -d | grep -c "removed view"').strip())
+for idx in range(10):
     home(); key(20,gap=1.5)
+    for _ in range(idx%8): key(22)
+    key(23); time.sleep([.3,1,2,5,8][idx%5]); print('opened',foc())
+    run('home starr %d'%idx,[20,20,22,22,21,20,19,19]); guard()
+    key(4); time.sleep(2); run('back %d'%idx,[20,19,22]); print('BACK',foc())
+for idx in range(6):
+    home()
     for _ in range(idx): key(22)
-    if idx==0: show('home discover row')
-    key(23); time.sleep(2 if idx%2 else 7); show('starr details %d'%idx)
-    hit=False
-    for n,k in enumerate([20,20,22,22,21,20,19,19]):
-        key(k,gap=1.2)
-        if crashed(f'starr film {idx} key#{n} {k}'): hit=True; break
-    print('RESULT starr',idx,'CRASH' if hit else 'ok')
-    if not hit: show('starr after')
-for f in films:
-    clear(); adb(f'am force-stop {P}'); u=f['Id']; u='-'.join([u[:8],u[8:12],u[12:16],u[16:20],u[20:]])
-    adb(f'am start -n {P}/org.jellyfin.androidtv.ui.startup.StartupActivity --es ItemId {u}'); time.sleep(11)
-    if f is films[0]: show('details')
-    hit=False
-    for n,k in enumerate([20,20,20,20,22,22,19,19]):
-        key(k,gap=1)
-        if crashed(f"{f['Name']} key#{n} {k}"): hit=True; break
-    print('RESULT',f['Name'],'CRASH' if hit else 'ok'); 
-    if not hit and f is films[0]: show('after keys')
-clear(); adb(f'am force-stop {P}'); adb(f'monkey -p {P} -c android.intent.category.LEANBACK_LAUNCHER 1'); time.sleep(14)
-tap('^Search$'); time.sleep(3); show('search'); tap('EditText|search',2)
-adb('input text the'); key(66); time.sleep(5); show('results')
-for n,k in enumerate([20,22,22,21,21,21,21]):
-    key(k,gap=1.5)
-    if crashed(f'search key#{n} {k}'): break
-    show(f'search key#{n} {k}')
-key(4,4); show('end')
+    key(23); time.sleep([0,.3,1][idx%3]); run('home library %d'%idx,[20,20,20,22,19,19],.6); guard()
+def title(): x=[n for n in nodes()]; return [n.get('text') for n in x if n.get('text')][5:9]
+home(); print('HOME',title()); run('home left edge',[21,21,21]); print('HOME',title()); run('home right edge',[22]*19,.4); print('HOME',title())
+key(4); time.sleep(1); print('BACK TO TABS',foc()); 
+tap('^Films$'); time.sleep(5); key(20); print('FILMS',foc()); run('films edges',[21,21,21]); print('FILMS',title()); key(4); print('BACK TO TABS',foc())
+for r in range(4):
+    home(); tap('^Search$'); time.sleep(3); adb('input text the'); key(66); time.sleep(5); key(20)
+    run('search edges %d'%r,[22,22,21,21,21,21]); print('SEARCH',title(),foc())
+    for _ in range(r): key(22)
+    key(23); time.sleep([.3,1,3,7][r]); print('opened',foc()); run('search film %d'%r,[20,20,22,19]); guard()
