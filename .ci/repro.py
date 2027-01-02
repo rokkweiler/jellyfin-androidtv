@@ -37,6 +37,11 @@ def clear(): sh('adb logcat -b all -c')
 apk=glob.glob('app/build/outputs/apk/audioSync/*.apk')[0]
 print(sh('adb install -r '+apk,300)); tok=open('/tmp/tok').read().strip()
 def api(p): return json.load(urllib.request.urlopen(urllib.request.Request('http://localhost:8096'+p,headers={'Authorization':f'MediaBrowser Token="{tok}"'})))
+for _ in range(40):
+    films=api('/Items?recursive=true&includeItemTypes=Movie')['Items']
+    if len(films)>=15 and len(api(f"/Items/{films[0]['Id']}/RemoteImages?type=Primary&limit=3")['Images']): break
+    time.sleep(6)
+time.sleep(20)
 films=api('/Items?recursive=true&includeItemTypes=Movie&fields=People,Chapters')['Items']
 print([(f['Name'],len(f.get('People',[])),len(f.get('Chapters',[]))) for f in films])
 paths=[]
@@ -72,9 +77,9 @@ def tab(n):
     for _ in range(6): key(21,gap=.3)
     for _ in range(n): key(22,gap=.3)
     key(23); time.sleep(5)
-for v in range(4):
-    adb(f'setprop debug.pg {v}'); home(); tab(2); print('OPEN',v,foc()); run('a',[22,22,20],.8); b=foc(); clear()
-    key(23); time.sleep(4); key(4); time.sleep(4); print('RETURN disc',v,b,foc()); key(22); time.sleep(1); print('NEXT',v,foc()); shot('disc%d'%v); dbg()
-adb('setprop debug.pg 0'); home(); tab(1); run('f',[22,22,20]); b=foc(); clear(); key(23); time.sleep(4); key(4); time.sleep(4); print('RETURN films',b,foc()); key(22); time.sleep(1); shot('films ret'); dbg()
-home(); tab(4); print('SEARCH',foc(),[n.get('package') for n in nodes()][:1]); shot('search voice'); print(sh('adb logcat -d | grep -i "recogni" | tail -8'))
-key(22); time.sleep(1); adb('input text the'); key(66); time.sleep(5); print('SEARCH2',foc()); shot('search results'); run('s',[20,22,22]); b=foc(); shot('search sel'); key(23); time.sleep(4); shot('from search'); key(4); time.sleep(4); print('RETURN search',b,foc()); shot('search ret')
+home()
+for name,keys in (('Discover',[22,22,22,20]),('Films',[22,20,22]),('Downloads',[20,22,22,22])):
+    tap('^'+name+'$'); time.sleep(6); run(name,keys,1); b=foc(); clear(); print('OPEN',name,b)
+    if name=='Downloads': key(21); key(21)
+    key(23); time.sleep(4); key(20); key(19); key(4); time.sleep(4); print('RETURN',name,b,foc()); shot(name+' returned'); key(22,gap=1.5); print('NEXT',name,foc()); shot(name+' next'); dbg()
+adb('settings put global animator_duration_scale 1'); tap('^Discover$'); time.sleep(5); run('fast',[22],.5); adb('input keyevent --longpress 22 22 22 22'); shot('moving'); time.sleep(1); shot('stopped')
