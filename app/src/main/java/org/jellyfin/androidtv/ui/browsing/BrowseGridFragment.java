@@ -19,6 +19,7 @@ import android.widget.PopupWindow;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.view.OneShotPreDrawListener;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentActivity;
 import androidx.leanback.widget.BaseGridView;
@@ -215,6 +216,20 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
     }
 
     private void onLibraryPreferencesLoaded(LibraryPreferences preferences) {
+        if (binding == null) return;
+        View viewport = binding.rowsFragment;
+        if (!handheld && !viewport.isLaidOut()) {
+            // Cached preferences arrive before the first layout. Wait for the real size, otherwise
+            // the grid is built and requested for an estimated size and then immediately again.
+            OneShotPreDrawListener.add(viewport, () -> {
+                if (binding != null && binding.rowsFragment == viewport && isAdded()) applyLibraryPreferences(preferences);
+            });
+            return;
+        }
+        applyLibraryPreferences(preferences);
+    }
+
+    private void applyLibraryPreferences(LibraryPreferences preferences) {
         libraryPreferences = preferences;
         mPosterSizeSetting = libraryPreferences.get(LibraryPreferences.Companion.getPosterSize());
         mImageType = libraryPreferences.get(LibraryPreferences.Companion.getImageType());
@@ -546,7 +561,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
         }
         gridPresenter.setOnItemViewSelectedListener(mRowSelectedListener);
         gridPresenter.setOnItemViewClickedListener(mClickedListener);
-        gridPresenter.setShadowEnabled(!handheld);
+        gridPresenter.setShadowEnabled(false); // the focused card draws its own
         mGridPresenter = gridPresenter;
     }
 
@@ -559,7 +574,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
         }
         gridPresenter.setOnItemViewSelectedListener(mRowSelectedListener);
         gridPresenter.setOnItemViewClickedListener(mClickedListener);
-        gridPresenter.setShadowEnabled(!handheld);
+        gridPresenter.setShadowEnabled(false); // the focused card draws its own
         mGridPresenter = gridPresenter;
     }
 

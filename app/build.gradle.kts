@@ -99,6 +99,21 @@ android {
 
 			buildConfigField("boolean", "DEVELOPMENT", (defaultConfig.versionCode!! < 100).toString())
 		}
+
+		// The build that is installed on devices: optimised exactly like the official release, but
+		// with the package name and key of earlier Audio Sync builds so it installs over them.
+		create("audioSync") {
+			initWith(getByName("release"))
+			matchingFallbacks += "release"
+
+			applicationIdSuffix = ".audiosync"
+			signingConfig = signingConfigs.findByName("syncUpdate") ?: signingConfigs.getByName("debug")
+
+			resValue("string", "app_id", namespace + applicationIdSuffix)
+			resValue("string", "app_search_suggest_authority", "${namespace + applicationIdSuffix}.content")
+			resValue("string", "app_search_suggest_intent_data", "content://${namespace + applicationIdSuffix}.content/intent")
+			resValue("string", "app_name", "Jellyfin Audio Sync")
+		}
 	}
 
 	lint {

@@ -142,7 +142,8 @@ class CardPresenter(
 				} else Modifier
 
 				val content: @Composable () -> Unit = {
-					key(item?.itemId) { CardViewHolderContent(
+					// Don't key this on the item: it would rebuild the whole card each time it is recycled.
+					CardViewHolderContent(
 						item = item,
 						focused = focused,
 						showInfo = showInfo,
@@ -150,7 +151,7 @@ class CardPresenter(
 						staticHeight = staticHeight,
 						uniformAspect = uniformAspect,
                         revealSelection = revealSelection,
-					) }
+					)
 				}
 				if (composeView.context.isHandheldDevice()) Box(modifier = tapModifier, content = { content() })
 				else content()
@@ -358,9 +359,9 @@ private fun CardViewHolderContent(
 	val card = @Composable {
 		ItemCard(
 			image = {
-                Box(Modifier.fillMaxSize().graphicsLayer {
+                Box(Modifier.fillMaxSize().then(if (reveal) Modifier.graphicsLayer {
                     translationY = -panelHeight * progress
-                }) {
+                } else Modifier)) {
 				if (item is org.jellyfin.androidtv.ui.home.HomePreviewItem && item.film == null) {
                     Text("More  ›", modifier = Modifier.align(Alignment.Center), textAlign = TextAlign.Center)
                 } else if (item.baseItem?.type == BaseItemKind.MOVIE) {
@@ -384,7 +385,7 @@ private fun CardViewHolderContent(
                     if (url == null || backupFailed) {
                         Text(title.orEmpty(), modifier = Modifier.align(Alignment.Center).padding(10.dp),
                             textAlign = TextAlign.Center, maxLines = 5, overflow = TextOverflow.Ellipsis)
-                    } else {
+                    } else key(url) { // A recycled card must never show the previous film's poster
                         coil3.compose.AsyncImage(
                             model = url, imageLoader = koinInject<coil3.ImageLoader>(),
                             contentDescription = title, contentScale = androidx.compose.ui.layout.ContentScale.Crop,

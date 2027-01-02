@@ -33,6 +33,8 @@ import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ItemFields
 import org.jellyfin.sdk.model.api.request.GetItemsRequest
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.seconds
 import org.jellyfin.androidtv.ui.InteractionTrackerViewModel
 import org.jellyfin.androidtv.ui.background.AppBackground
 import org.jellyfin.androidtv.ui.base.JellyfinTheme
@@ -88,6 +90,8 @@ class MainActivity : FragmentActivity() {
         lifecycleScope.launch(Dispatchers.IO) {
             val session = sessionRepository.currentSession.value
             if (!StarrClient.hasConnection(this@MainActivity, session)) return@launch
+            // Warming ratings walks the whole film library; let the home screen load first.
+            delay(15.seconds)
             try {
                 var start = 0
                 while (sessionRepository.currentSession.value == session) {

@@ -20,6 +20,8 @@ import androidx.lifecycle.flowWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -114,6 +116,7 @@ class HomeRowsFragment : TouchRowsFragment(), AudioEventListener, View.OnKeyList
 
 		adapter = MutableObjectAdapter<Row>(PositionableListRowPresenter())
 
+		val appContext = requireContext().applicationContext
 		lifecycleScope.launch(Dispatchers.IO) {
 			val currentUser = withTimeout(30.seconds) {
 				userRepository.currentUser.filterNotNull().first()
@@ -122,19 +125,21 @@ class HomeRowsFragment : TouchRowsFragment(), AudioEventListener, View.OnKeyList
 			// Start out with default sections
 			val homesections = userSettingPreferences.activeHomesections
             val libraries = userViewsRepository.views.first()
-            val previews = libraries.map { folder ->
+            // Starr can take many seconds to answer, so its row is added once the home screen is visible.
+            val discover = if (StarrClient.hasConnection(appContext, sessions.currentSession.value)) async {
+                try { StarrDiscover.page(appContext, "best", 0, null).films.take(15) }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { emptyList() }
+            } else null
+            val previews = libraries.map { folder -> async {
                 val items = try {
                     api.itemsApi.getItems(GetItemsRequest(parentId = folder.id, limit = 15,
                         fields = ItemRepository.browseFields, imageTypeLimit = 1, enableImages = true, enableTotalRecordCount = false)).content.items
                 } catch (e: CancellationException) { throw e }
                 catch (_: Exception) { emptyList() }
                 folder to items
-            }
-            val discover = if (StarrClient.hasConnection(requireContext(), sessions.currentSession.value)) {
-                try { StarrDiscover.page(requireContext(), "best", 0, null).films.take(15) }
-                catch (e: CancellationException) { throw e }
-                catch (_: Exception) { emptyList() }
-            } else null
+            } }.awaitAll()
+            var lastPreviewRow: Row? = null
 
 			// Make sure the rows are empty
 			val rows = mutableListOf<HomeFragmentRow>()
@@ -173,13 +178,9 @@ class HomeRowsFragment : TouchRowsFragment(), AudioEventListener, View.OnKeyList
                     val cards = MutableObjectAdapter<Any>(CardPresenter(true, 150))
                     items.take(15).forEach { cards.add(BaseItemDtoBaseRowItem(it)) }
                     cards.add(HomePreviewItem.more(folder))
-                    (adapter as MutableObjectAdapter<Row>).add(ListRow(androidx.leanback.widget.HeaderItem(folder.name.orEmpty()), cards))
-                }
-                if (discover != null) {
-                    val cards = MutableObjectAdapter<Any>(CardPresenter(true, 150))
-                    discover.forEach { cards.add(HomePreviewItem.discovery(it)) }
-                    cards.add(HomePreviewItem.more(null))
-                    (adapter as MutableObjectAdapter<Row>).add(ListRow(androidx.leanback.widget.HeaderItem("Discover"), cards))
+                    val previewRow = ListRow(androidx.leanback.widget.HeaderItem(folder.name.orEmpty()), cards)
+                    (adapter as MutableObjectAdapter<Row>).add(previewRow)
+                    lastPreviewRow = previewRow
                 }
                 for (row in rows) row.addToRowsAdapter(requireContext(), cardPresenter, adapter as MutableObjectAdapter<Row>)
 
@@ -194,6 +195,20 @@ class HomeRowsFragment : TouchRowsFragment(), AudioEventListener, View.OnKeyList
 						if (previousRow != null) itemAdapter.setSiblingRow(previousRow)
 					}
 				}
+			}
+
+			val films = discover?.await() ?: return@launch
+			withContext(Dispatchers.Main) {
+				@Suppress("UNCHECKED_CAST")
+				val rowsAdapter = adapter as MutableObjectAdapter<Row>
+				val cards = MutableObjectAdapter<Any>(CardPresenter(true, 150))
+				films.forEach { cards.add(HomePreviewItem.discovery(it)) }
+				cards.add(HomePreviewItem.more(null))
+				val row = ListRow(androidx.leanback.widget.HeaderItem("Discover"), cards)
+				// Directly below the libraries, wherever other rows have moved them meanwhile
+				val previewIndex = lastPreviewRow?.let { rowsAdapter.indexOf(it) } ?: -1
+				if (previewIndex >= 0) rowsAdapter.add(previewIndex + 1, row)
+				else rowsAdapter.add(row)
 			}
 		}
 
