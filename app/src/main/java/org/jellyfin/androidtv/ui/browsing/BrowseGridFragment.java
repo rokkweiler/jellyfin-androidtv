@@ -57,6 +57,9 @@ import org.jellyfin.androidtv.ui.itemhandling.BaseRowItem;
 import org.jellyfin.androidtv.ui.itemhandling.ItemLauncher;
 import org.jellyfin.androidtv.ui.itemhandling.ItemRowAdapter;
 import org.jellyfin.androidtv.ui.itemhandling.ItemRowAdapterHelperKt;
+import org.jellyfin.androidtv.ui.poster.LibraryPosterGrid;
+import org.jellyfin.androidtv.ui.poster.PosterGridLayout;
+import org.jellyfin.androidtv.ui.poster.PosterGridState;
 import org.jellyfin.androidtv.ui.presentation.CardPresenter;
 import org.jellyfin.androidtv.ui.presentation.HorizontalGridPresenter;
 import org.jellyfin.androidtv.util.CoroutineUtils;
@@ -116,6 +119,9 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
     private BaseGridView mGridView;
     private RecyclerView mTouchGrid;
     private ItemBridgeAdapter mTouchAdapter;
+    private LibraryPosterGrid mPosterGrid;
+    private boolean mFocusFirst = false; // after sorting
+    private final PosterGridState mPosterGridState = new PosterGridState();
     private int mSelectedPosition = -1;
     private int mGridHeight = -1;
     private int mGridWidth = -1;
@@ -411,6 +417,10 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
             mTouchAdapter = null;
             mTouchGrid = null;
         }
+        if (mPosterGrid != null) {
+            mPosterGrid.setAdapter(null);
+            mPosterGrid = null;
+        }
         if (mGridViewHolder == null) return;
 
         mGridView.setOnChildViewHolderSelectedListener(null);
@@ -422,6 +432,10 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
     private void createGrid() {
         if (handheld) {
             createTouchGrid();
+            return;
+        }
+        if (sharedToolbar()) {
+            createPosterGrid();
             return;
         }
         mGridViewHolder = mGridPresenter.onCreateViewHolder(binding.rowsFragment);
@@ -454,6 +468,28 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
 
         // Focus the grid by default
         if (!handheld) mGridView.requestFocus();
+    }
+
+    /** The library tabs use the poster page that is shared with Discover and Downloads. */
+    private void createPosterGrid() {
+        boolean vertical = mGridPresenter instanceof VerticalGridPresenter;
+        int lines = vertical ? ((VerticalGridPresenter) mGridPresenter).getNumberOfColumns()
+                : ((HorizontalGridPresenter) mGridPresenter).getNumberOfRows();
+        if (mFolder.getCollectionType() == CollectionType.MOVIES && mImageType == ImageType.POSTER)
+            PosterGridLayout.save(requireContext(), vertical, lines);
+
+        mPosterGrid = new LibraryPosterGrid(requireContext(), mPosterGridState, new PosterGridLayout(vertical, lines), mImageType,
+                (float) getCardWidthBy(1.0, mImageType, mFolder),
+                item -> {
+                    if (binding == null || mAdapter == null) return;
+                    mSelectedPosition = mPosterGridState.getSelected();
+                    mSelectedListener.onItemSelected(null, item, null, null);
+                },
+                item -> mClickedListener.onItemClicked(null, item, null, null));
+        binding.rowsFragment.removeAllViews();
+        binding.rowsFragment.addView(mPosterGrid.getView(), new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        updateAdapter();
     }
 
     private void createTouchGrid() {
@@ -539,6 +575,10 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
     }
 
     private void updateAdapter() {
+        if (mPosterGrid != null) {
+            mPosterGrid.setAdapter(mAdapter);
+            return;
+        }
         if (mTouchAdapter != null) {
             mTouchAdapter.setAdapter(mAdapter);
             if (mSelectedPosition >= 0) mTouchGrid.scrollToPosition(mSelectedPosition);
@@ -574,6 +614,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
         }
         gridPresenter.setOnItemViewSelectedListener(mRowSelectedListener);
         gridPresenter.setOnItemViewClickedListener(mClickedListener);
+        gridPresenter.enableChildRoundedCorners(false); // clips the shadow
         gridPresenter.setShadowEnabled(false); // the focused card draws its own
         mGridPresenter = gridPresenter;
     }
@@ -1044,6 +1085,11 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
                 if (!isActive()) return;
                 setStatusText(mFolder.getName());
                 publishSharedToolbar();
+                if (mFocusFirst && mPosterGrid != null && mAdapter.size() > 0) {
+                    mFocusFirst = false;
+                    // The grid follows changes of the adapter on the next frame
+                    mPosterGrid.getView().post(() -> mPosterGridState.focus(0));
+                }
                 if (handheld && mAdapter.size() > 0 && (mCurrentItem == null || mAdapter.indexOf(mCurrentItem) < 0)) {
                     selectTouchItem(0, null, mAdapter.get(0));
                 } else if (mCurrentItem == null) { // don't mess-up pos via loadMoreItemsIfNeeded
@@ -1118,6 +1164,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
                     mSelectedPosition = -1;
                     if (mTouchGrid != null) mTouchGrid.scrollToPosition(0);
                     if (mGridView != null) mGridView.setSelectedPosition(0);
+                    mFocusFirst = true;
                     mAdapter.Retrieve();
                     updateDisplayPrefs();
                     dialog.dismiss();

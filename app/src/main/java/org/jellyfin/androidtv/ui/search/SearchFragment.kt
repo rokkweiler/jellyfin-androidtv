@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
 import org.jellyfin.androidtv.ui.base.Text
@@ -35,6 +36,7 @@ import org.jellyfin.androidtv.ui.search.composable.SearchTextInput
 import org.jellyfin.androidtv.ui.search.composable.SearchVoiceInput
 import org.jellyfin.androidtv.ui.shared.toolbar.MainTabPage
 import org.jellyfin.androidtv.ui.shared.toolbar.MainToolbarActiveButton
+import org.jellyfin.androidtv.util.isHandheldDevice
 import org.jellyfin.androidtv.util.speech.rememberSpeechRecognizerAvailability
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
@@ -45,6 +47,10 @@ class SearchFragment : Fragment() {
 		const val EXTRA_QUERY = "query"
 	}
 
+	// Kept while another page is opened from the results
+	private var lastQuery = ""
+	private var hasOpened = false
+
 	override fun onCreateView(
 		inflater: LayoutInflater,
 		container: ViewGroup?,
@@ -53,14 +59,29 @@ class SearchFragment : Fragment() {
 		val viewModel = koinViewModel<SearchViewModel>()
         val results by viewModel.searchResultsFlow.collectAsState()
 		val searchFragmentDelegate = koinInject<SearchFragmentDelegate> { parametersOf(requireContext()) }
-		var query by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+		var query by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(lastQuery)) }
+		SideEffect { lastQuery = query.text }
 		val textInputFocusRequester = remember { FocusRequester() }
 		val resultFocusRequester = remember { FocusRequester() }
+		val voiceInputFocusRequester = remember { FocusRequester() }
 		val speechRecognizerAvailability = rememberSpeechRecognizerAvailability()
+		// Listen right away when the page is opened to start a new search
+		val startWithVoice = remember {
+			!hasOpened && speechRecognizerAvailability && !requireContext().isHandheldDevice() &&
+				arguments?.getString(EXTRA_QUERY).isNullOrBlank()
+		}
 
 		LaunchedEffect(Unit) {
 			val extraQuery = arguments?.getString(EXTRA_QUERY)
-			if (!extraQuery.isNullOrBlank()) {
+			val returning = hasOpened
+			hasOpened = true
+			if (returning && lastQuery.isNotBlank()) {
+				searchFragmentDelegate.showResults(results)
+				resultFocusRequester.requestFocus()
+			} else if (startWithVoice) {
+				// Focusing the text field would open the keyboard
+				voiceInputFocusRequester.requestFocus()
+			} else if (!extraQuery.isNullOrBlank()) {
 				query = query.copy(text = extraQuery)
 				viewModel.searchImmediately(extraQuery, requireContext())
 				resultFocusRequester.requestFocus()
@@ -89,7 +110,9 @@ class SearchFragment : Fragment() {
 						onQuerySubmit = {
 							viewModel.searchImmediately(query.text, requireContext())
 							resultFocusRequester.requestFocus()
-						}
+						},
+						autoStart = startWithVoice,
+						modifier = Modifier.focusRequester(voiceInputFocusRequester),
 					)
 				}
 

@@ -57,7 +57,7 @@ fun InfoRowItem(
 		value = TextStyle(
 			color = foregroundColor,
 			fontSize = if (compact) 11.sp else if (backgroundColor.alpha > 0f) 10.sp else 16.sp,
-			fontWeight = if (backgroundColor.alpha > 0f) FontWeight.W600 else FontWeight.W500,
+			fontWeight = if (compact) FontWeight.Normal else if (backgroundColor.alpha > 0f) FontWeight.W600 else FontWeight.W500,
 		)
 	) {
 		Row(

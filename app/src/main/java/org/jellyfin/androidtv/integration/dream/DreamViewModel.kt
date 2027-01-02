@@ -60,11 +60,6 @@ class DreamViewModel(
 		.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
 
 	private val _libraryContent = flow {
-		// Load first library item after 2 seconds
-		// to force the logo at the start of the screensaver
-		emit(null)
-		delay(2.seconds)
-
 		val requireParentalRating = userPreferences[UserPreferences.screensaverAgeRatingRequired]
 		val maxParentalRating = userPreferences[UserPreferences.screensaverAgeRatingMax]
 		emitAll(
@@ -83,11 +78,11 @@ class DreamViewModel(
 		.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
 
 	val content = combine(_mediaContent, _libraryContent) { mediaContent, libraryContent ->
-		mediaContent ?: libraryContent ?: DreamContent.Logo
+		mediaContent ?: libraryContent ?: DreamContent.Empty
 	}.stateIn(
 		scope = viewModelScope,
 		started = SharingStarted.WhileSubscribed(),
-		initialValue = _mediaContent.value ?: _libraryContent.value ?: DreamContent.Logo,
+		initialValue = _mediaContent.value ?: _libraryContent.value ?: DreamContent.Empty,
 	)
 
 	private fun getRandomLibraryShowcaseItems(

@@ -66,6 +66,7 @@ sealed interface MainToolbarActiveButton {
 @Composable
 fun MainToolbar(
 	activeButton: MainToolbarActiveButton = MainToolbarActiveButton.None,
+	actions: @Composable () -> Unit = {},
 ) {
 	val userRepository = koinInject<UserRepository>()
 	val api = koinInject<ApiClient>()
@@ -77,6 +78,7 @@ fun MainToolbar(
 	MainToolbar(
 		userImage = userImage,
 		activeButton = activeButton,
+		actions = actions,
 	)
 }
 
@@ -84,6 +86,7 @@ fun MainToolbar(
 private fun MainToolbar(
 	userImage: String? = null,
 	activeButton: MainToolbarActiveButton,
+	actions: @Composable () -> Unit,
 ) {
 	val focusRequester = remember { FocusRequester() }
     val tabState = LocalMainTabState.current
@@ -152,6 +155,7 @@ private fun MainToolbar(
         },
 		end = {
 			ToolbarButtons(spacing = if (handheld) 0.dp else 3.dp) {
+                actions()
                 controls?.let { current ->
                     IconButton(onClick = { current.fragment.showSharedSort() }, modifier = Modifier.sizeIn(minWidth = 32.dp)) {
                         Icon(ImageVector.vectorResource(R.drawable.ic_sort), contentDescription = stringResource(R.string.lbl_sort_by))

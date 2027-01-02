@@ -13,6 +13,10 @@ open class CustomListRowPresenter @JvmOverloads constructor(
 ) : ListRowPresenter() {
 	init {
 		headerPresenter = CustomRowHeaderPresenter()
+
+		// Both put a clipping layer around each card, which cuts off the shadow of posters
+		selectEffectEnabled = false
+		enableChildRoundedCorners(false)
 	}
 
 	override fun isUsingDefaultShadow() = false

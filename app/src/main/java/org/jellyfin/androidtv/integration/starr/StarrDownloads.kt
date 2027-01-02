@@ -14,6 +14,7 @@ class StarrDownload(row: JSONObject) {
     val posterUrl = film?.posterUrl ?: row.optString("poster")
         .takeIf { it.matches(Regex("/[A-Za-z0-9_.-]+")) }
         ?.let { "https://image.tmdb.org/t/p/w500" + it }
+    val cardPosterUrl = posterUrl?.replace("/t/p/w500/", "/t/p/w342/")
     val progress = row.optDouble("progress", 0.0).takeIf { it.isFinite() }?.coerceIn(0.0, 1.0)?.toFloat() ?: 0f
     val speed = row.optLong("speed", 0)
     val size = row.optLong("size", -1).takeIf { it >= 0 }
