@@ -62,7 +62,7 @@ data class PosterGridLayout(val vertical: Boolean = false, val lines: Int = 3) {
 /** Keep this in the fragment: it then still has the selected poster when returning from another page. */
 @Stable
 class PosterGridState {
-	val grid = LazyGridState()
+	var grid = LazyGridState()
 	var selected by mutableIntStateOf(0)
 	internal var focusRequest by mutableIntStateOf(0)
 	internal var wantsFocus = true
@@ -148,15 +148,31 @@ fun <T : Any> PosterGrid(
 	var hasFocus by remember { mutableStateOf(false) }
 	val currentItems by rememberUpdatedState(items)
 
-	// Take focus whenever the page is opened
-	remember(state) { state.wantsFocus = true; state }
+	val variant = remember { runCatching { Runtime.getRuntime().exec(arrayOf("getprop", "debug.pg")).inputStream.bufferedReader().readText().trim().toInt() }.getOrDefault(0) }
+	remember(state) {
+		if (variant == 1) state.grid = LazyGridState(state.grid.firstVisibleItemIndex, state.grid.firstVisibleItemScrollOffset)
+		state.wantsFocus = true; state }
+	val dbgView = androidx.compose.ui.platform.LocalView.current
+	androidx.compose.runtime.DisposableEffect(dbgView) {
+		fun l(m: String) = android.util.Log.e("PGDBG", "v$variant ${System.identityHashCode(dbgView)} $m attached=${dbgView.isAttachedToWindow} viewfocus=${dbgView.hasFocus()}")
+		l("enter")
+		val li = object : android.view.View.OnAttachStateChangeListener {
+			override fun onViewAttachedToWindow(v: android.view.View) = l("ATTACH").let {}
+			override fun onViewDetachedFromWindow(v: android.view.View) = l("DETACH " + android.util.Log.getStackTraceString(Throwable()).lines().drop(1).take(14).joinToString(" < ") { it.trim().removePrefix("at ").substringBefore("(") }).let {}
+		}
+		dbgView.addOnAttachStateChangeListener(li)
+		onDispose { l("dispose") }
+	}
 	LaunchedEffect(state, state.focusRequest, items.isNotEmpty()) {
 		if (handheld || !state.wantsFocus || currentItems.isEmpty()) return@LaunchedEffect
 		state.selected = state.selected.coerceIn(currentItems.indices)
 		if (state.grid.layoutInfo.visibleItemsInfo.none { it.index == state.selected }) state.grid.scrollToItem(state.selected)
-		repeat(20) {
+		if (variant == 3) kotlinx.coroutines.delay(600)
+		repeat(20) { n ->
 			withFrameNanos {}
-			runCatching { requester.requestFocus() }
+			if (variant == 2 && state.grid.layoutInfo.visibleItemsInfo.none { it.index == state.selected }) return@repeat
+			runCatching { requester.requestFocus() }.exceptionOrNull()?.let { android.util.Log.e("PGDBG", "v$variant try $n threw $it") }
+			android.util.Log.e("PGDBG", "v$variant try $n hasFocus=$hasFocus view=${dbgView.hasFocus()}")
 			if (hasFocus) {
 				state.wantsFocus = false
 				return@LaunchedEffect
